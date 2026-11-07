@@ -1,0 +1,140 @@
+import AppKit
+import SwiftUI
+import QuotaCore
+
+/// Explicit opt-in QA command. Uses isolated preferences and labeled fixture data only.
+@MainActor
+enum SelfChecks {
+    static func run(outputDirectory: String?) async throws {
+        let suite = "local.quotabar.qa." + UUID().uuidString
+        guard let defaults = UserDefaults(suiteName: suite) else { throw CheckError.failed("preferences suite") }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("/usr/bin/true", forKey: "codexPath")
+        let source = SelfCheckQuotaSource()
+        let model = AppModel(defaults: defaults, fetchQuota: { try await source.fetch($0) })
+        defer { model.stop() }
+        func check(_ condition: Bool, _ name: String) throws {
+            guard condition else { throw CheckError.failed(name) }
+            print("PASS " + name)
+        }
+        try check(model.refreshMinutes == 1, "default refresh is one minute")
+        try check(model.showQuota && model.showCountdown && model.selectedIDs == nil, "default display preferences")
+        model.showQuota = false
+        model.showCountdown = false
+        model.refreshMinutes = 10
+        model.selectedIDs = []
+        let restored = AppModel(defaults: defaults, fetchQuota: { try await source.fetch($0) })
+        defer { restored.stop() }
+        try check(!restored.showQuota && !restored.showCountdown && restored.refreshMinutes == 10 && restored.selectedIDs == [],
+                  "preferences survive model recreation")
+        model.showQuota = true
+        model.showCountdown = true
+        model.selectedIDs = nil
+        model.refreshMinutes = 1
+        let now = Date()
+        model.now = now
+        model.windows = [QuotaWindow(id: "codex:10080", label: "Weekly", remaining: 83,
+                                    resetAt: now.addingTimeInterval(3 * 86400 + 6 * 3600), minutes: 10080)]
+        model.lastUpdated = now
+        try check(model.title == "Weekly: 83% · 3d 6h", "weekly default title")
+        model.errorMessage = QuotaError.unavailable.localizedDescription
+        try check(model.stale && model.title.contains("83%") && model.title.contains("Stale"), "failed refresh retains marked reading")
+        model.errorMessage = nil
+        model.now = now.addingTimeInterval(400)
+        try check(model.stale, "aged reading marked stale")
+        model.now = now
+        model.select(model.windows[0], enabled: false)
+        try check(model.title.isEmpty, "all windows hidden leaves icon only")
+        model.selectedIDs = nil
+        model.refresh()
+        for _ in 0..<200 {
+            if !model.refreshing { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let fixtureRequests = await source.calls
+        try check(fixtureRequests > 0 && !model.refreshing && model.errorMessage == nil
+                  && model.windows.first?.remaining == 83,
+                  "self-test refresh uses only the injected fixture service")
+        let panelContent = NSHostingView(rootView: QuotaPanel(model: model, openSettings: {}))
+        let settingsContent = NSHostingView(rootView: SettingsPanel(model: model))
+        let panelSurface = GlassSurface.wrap(panelContent)
+        let settingsSurface = GlassSurface.wrap(settingsContent)
+        if #available(macOS 26.0, *) {
+            try check((panelSurface as? NSGlassEffectView)?.contentView === panelContent,
+                      "quota panel uses native Liquid Glass with embedded content")
+            try check((settingsSurface as? NSGlassEffectView)?.contentView === settingsContent,
+                      "settings use native Liquid Glass with embedded content")
+        } else {
+            try check(panelSurface is NSVisualEffectView, "quota panel uses system material on older macOS")
+            try check(settingsSurface is NSVisualEffectView, "settings use system material on older macOS")
+        }
+        if let directory = outputDirectory {
+            let url = URL(fileURLWithPath: directory)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            try render(QuotaPanel(model: model, openSettings: {}), size: NSSize(width: 380, height: 490),
+                       to: url.appendingPathComponent("panel-fixture.png"))
+            try render(SettingsPanel(model: model), size: NSSize(width: 500, height: 690),
+                       to: url.appendingPathComponent("settings-fixture.png"))
+            model.errorMessage = QuotaError.authentication.localizedDescription
+            try render(QuotaPanel(model: model, openSettings: {}), size: NSSize(width: 380, height: 540),
+                       to: url.appendingPathComponent("stale-fixture.png"))
+            print("Rendered QA fixtures to " + directory)
+            let controller = PanelController(model: model)
+            defer { controller.stop() }
+            for screen in NSScreen.screens {
+                controller.toggle(at: CGPoint(x: screen.frame.maxX - 30, y: screen.frame.maxY - 10))
+                try await Task.sleep(nanoseconds: 100_000_000)
+                try check(controller.visiblePanelFrame.map { screen.visibleFrame.contains($0) && $0.width > 300 && $0.height > 150 } ?? false,
+                          "live panel fits the chosen attached screen")
+                controller.showSettings()
+                try await Task.sleep(nanoseconds: 100_000_000)
+                try check(controller.visibleSettingsFrame.map { screen.visibleFrame.contains($0) } ?? false,
+                          "live settings follow the panel screen")
+                controller.toggle(at: CGPoint(x: screen.frame.maxX - 30, y: screen.frame.maxY - 10))
+                controller.dismissPanel()
+                try check(controller.visiblePanelFrame == nil, "panel dismissal clears the old anchor window")
+            }
+        }
+        print("10 app-state checks passed. No production preferences were changed.")
+        try await PanelLayoutChecks.run(model: model)
+        try await RefreshChecks.run()
+    }
+
+    private static func render<V: View>(_ view: V, size: NSSize, to url: URL) throws {
+        let controller = NSHostingController(rootView: view)
+        controller.sizingOptions = []
+        let hosting = GlassSurface.wrap(controller.view)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.contentView = hosting
+        hosting.frame = NSRect(origin: .zero, size: size)
+        let fitting = controller.sizeThatFits(in: size)
+        if fitting.width > 0 && fitting.height > 0 {
+            window.setContentSize(fitting)
+            hosting.frame = NSRect(origin: .zero, size: fitting)
+        }
+        window.orderBack(nil)
+        hosting.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else {
+            throw CheckError.failed("render bitmap")
+        }
+        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+        guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CheckError.failed("render PNG") }
+        try png.write(to: url)
+        window.orderOut(nil)
+    }
+
+    enum CheckError: Error { case failed(String) }
+}
+
+private actor SelfCheckQuotaSource {
+    private(set) var calls = 0
+
+    func fetch(_ executable: String) throws -> QuotaResult {
+        precondition(executable == "/usr/bin/true")
+        calls += 1
+        return QuotaResult(windows: [QuotaWindow(id: "codex:10080", label: "Weekly", remaining: 83,
+            resetAt: Date().addingTimeInterval(3 * 86400 + 6 * 3600), minutes: 10080)])
+    }
+}

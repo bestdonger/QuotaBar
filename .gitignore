@@ -1,0 +1,16 @@
+# SwiftPM and local build outputs
+.build/
+.swiftpm/
+dist/
+.DS_Store
+*.log
+
+# Local review records and unused design explorations
+docs/reviews/
+Resources/IconConcepts/
+scripts/icon-concepts.swift
+
+# Local credentials/configuration
+.env
+.env.*
+!.env.example
