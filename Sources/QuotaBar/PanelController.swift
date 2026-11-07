@@ -117,17 +117,7 @@ final class PanelController: NSObject {
         let target = (panel?.isVisible == true ? anchoredScreen : screen(at: NSEvent.mouseLocation))
         dismissPanel()
         if settingsWindow == nil {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 690),
-                                  styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                                  backing: .buffered, defer: false)
-            window.title = "QuotaBar Settings"
-            window.isReleasedWhenClosed = false
-            window.contentMinSize = NSSize(width: 360, height: 300)
-            window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-            window.isOpaque = false
-            window.backgroundColor = .clear
-            window.contentView = GlassSurface.wrap(NSHostingView(rootView: SettingsPanel(model: model)))
-            settingsWindow = window
+            settingsWindow = SettingsWindow(model: model)
         }
         if let target, let settingsWindow {
             settingsWindow.setFrame(WindowPlacement.centered(size: settingsWindow.frame.size,

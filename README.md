@@ -20,12 +20,14 @@ Weekly: 83% · 3d 6h
 - **Configurable menu bar:** show remaining quota, reset countdown, or just an icon; choose which returned windows to display.
 - **Weekly by default.** Other windows appear only when the service reports them.
 - **Automatic refresh:** every 1, 5, 10, or 15 minutes; defaults to 1 minute. Manual refresh is also available.
-- **Native Liquid Glass** on macOS 26+, with system material on older supported macOS versions.
+- **Native Liquid Glass** on macOS 26+, with a unified glass title bar and content area in Settings. Older supported macOS versions use system material.
 - **Multi-display positioning** for the quota panel and Settings.
 - **Honest stale states:** failed requests retain the last reading with a `Stale` label.
 - **Optional Launch at Login**, disabled by default.
 
-No Dock icon, third-party package dependencies, analytics, or model-generation requests.
+- **Signed self-updates** in official release packages, powered by Sparkle 2. Checks are opt-in; downloads and installation require confirmation.
+
+No Dock icon, analytics, or model-generation requests. Sparkle is the only third-party package dependency.
 
 ## Requirements
 
@@ -37,6 +39,18 @@ No Dock icon, third-party package dependencies, analytics, or model-generation r
 | Tests | A logged-in macOS desktop session; some checks create native windows |
 
 A newer SDK is required to compile the Liquid Glass APIs even when targeting older macOS versions. Local verification has been on Apple Silicon with Codex CLI `0.166.0`; Intel and older macOS runtime versions have not been verified.
+
+## Official packages and updates
+
+Official packages target **Apple Silicon, macOS 14+**. Download `QuotaBar-<version>-arm64.zip` from [GitHub Releases](https://github.com/bestdonger/QuotaBar/releases), extract it, quit any existing QuotaBar, and move `QuotaBar.app` to `~/Applications/`, replacing the old copy. Keep only one installed copy; preferences are retained.
+
+**The first updater release, 0.2.0, is being prepared as a draft. Draft assets are not public; use the source instructions until it is published.**
+
+Packages are ad-hoc signed, **not Apple Developer ID signed or notarized**. On first launch, macOS may block the app. If you trust this release, try opening it, then use **System Settings → Privacy & Security → Open Anyway** if offered. Update signatures do not remove Gatekeeper's first-install checks; do not disable Gatekeeper globally.
+
+The first official-package launch asks whether to check automatically. If enabled, Sparkle checks the latest public stable GitHub Release daily while the app runs. **Settings → Updates** also provides **Check for Updates…** and the automatic-check toggle. Native dialogs show release notes and ask before downloading and installing. Signed feeds and archives are verified; background failures do not interrupt quota display. Checks contact GitHub and its download infrastructure; system-profile reporting is disabled.
+
+Source builds deliberately disable official updates so locally modified code cannot be silently replaced. An older app without Sparkle cannot update itself into 0.2.0: install the first official package manually after publication. Draft releases never enter the public update feed.
 
 ## Install from source
 
@@ -57,7 +71,7 @@ open ~/Applications/QuotaBar.app
 
 **The build script installs directly to `~/Applications/QuotaBar.app`.** If QuotaBar is running, it closes the app, replaces it, and reopens it. Preferences are preserved. Installation verifies the new bundle and restores the old one if post-install verification fails.
 
-The app is locally ad-hoc signed, not Developer ID signed or notarized. This repository does not currently provide a notarized installer or automatic updates.
+Source builds are locally ad-hoc signed, not Developer ID signed or notarized. Their Settings identify them as development builds and disable official self-updates.
 
 To update a source installation:
 
@@ -121,6 +135,10 @@ This requests real quota and prints a summary without credentials or account ide
 # Run the executable test suites; no real account requests
 bash scripts/test.sh
 
+# Exercise real Sparkle dialogs, signature rejection, installation and relaunch
+# Uses temporary apps, a localhost feed and an ephemeral test key; no publisher key
+python3 scripts/test-updates.py
+
 # Render synthetic fixtures and exercise windows on attached displays
 swift run --build-system native QuotaBar --self-test --render-fixtures "$PWD/dist/qa"
 ```
@@ -137,7 +155,7 @@ The scripts currently select SwiftPM's native build system explicitly. Recent Sw
 | `scripts/` | Build, transactional installation, tests, icon generation |
 | `Resources/` | App metadata and icon |
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for bug reports and pull requests.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for bug reports and pull requests, and [Releasing](docs/RELEASING.md) for packaging, signing-key backup and the draft-only release workflow.
 
 ## Uninstall
 
@@ -153,4 +171,4 @@ This does not remove Codex or its login.
 
 ## License
 
-[MIT](LICENSE). QuotaBar is an independent project and is not affiliated with or endorsed by OpenAI.
+[MIT](LICENSE). Sparkle's license and third-party notices are included in the packaged app at `Contents/Resources/Sparkle-LICENSE.txt` and in its framework. QuotaBar is an independent project and is not affiliated with or endorsed by OpenAI.

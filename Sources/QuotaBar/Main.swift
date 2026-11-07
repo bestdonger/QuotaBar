@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         updateStatus()
         model.start()
+        model.updates.start()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {

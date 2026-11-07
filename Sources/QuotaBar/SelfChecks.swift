@@ -97,7 +97,9 @@ enum SelfChecks {
         }
         print("10 app-state checks passed. No production preferences were changed.")
         try await PanelLayoutChecks.run(model: model)
+        try await SettingsWindowChecks.run(model: model)
         try await RefreshChecks.run()
+        try UpdateChecks.run()
     }
 
     private static func render<V: View>(_ view: V, size: NSSize, to url: URL) throws {

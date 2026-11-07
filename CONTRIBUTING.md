@@ -34,6 +34,10 @@ Use the app's `--check` command only when you explicitly want to verify your own
 Keep the app native, lightweight, and clear about data freshness. Do not estimate account-wide token usage
 from quota percentages or present local session statistics as account totals.
 
+## Update-related changes
+
+Run `python3 scripts/test-updates.py` in addition to the regular suite. It uses isolated synthetic apps and an ephemeral key; it never installs over QuotaBar or uses the publisher key. Do not add official-update opt-ins to development builds or commit signing secrets. Release procedures and manual key backup are documented in [Releasing](docs/RELEASING.md).
+
 ## Assets and license
 
 The icon source is in `scripts/generate-icon.swift`. Regenerate the app icon and README image with:

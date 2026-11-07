@@ -169,10 +169,11 @@ struct SettingsPanel: View {
                 Text("To sign in, run codex login in Terminal. QuotaBar does not copy credentials or modify Pi settings.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            UpdateSettings(updates: model.updates)
             Section {
                 Text("Account-wide token usage is not available from this data source. Token counts are not estimated or substituted with local usage.")
                     .font(.caption).foregroundStyle(.secondary)
-                Text("QuotaBar 0.1.0")
+                Text("QuotaBar \(model.updates.policy.version)")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

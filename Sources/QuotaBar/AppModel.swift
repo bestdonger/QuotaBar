@@ -5,6 +5,7 @@ import QuotaCore
 
 @MainActor
 final class AppModel: ObservableObject {
+    let updates = UpdateController()
     private let defaults: UserDefaults
     private let fetchQuota: @Sendable (String) async throws -> QuotaResult
     @Published var windows: [QuotaWindow] = []

@@ -4,6 +4,8 @@
 dist/
 .DS_Store
 *.log
+__pycache__/
+*.pyc
 
 # Local review records and unused design explorations
 docs/reviews/

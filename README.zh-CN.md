@@ -20,12 +20,14 @@ Weekly: 83% · 3d 6h
 - **可配置菜单栏**：独立开关剩余额度、重置倒计时，选择展示哪些额度窗口，也可只保留图标。
 - **默认展示 Weekly**，其他窗口以服务端实际返回为准。
 - **自动刷新**：可选 1、5、10、15 分钟，默认 1 分钟，也支持手动刷新。
-- **原生液态玻璃**：macOS 26+ 使用 Liquid Glass，较早的受支持系统使用系统材质。
+- **原生液态玻璃**：macOS 26+ 使用 Liquid Glass，设置窗口的标题栏与内容区共用一整块玻璃背景；较早的受支持系统使用系统材质。
 - **多显示器定位**：额度面板和设置窗口跟随打开位置。
 - **明确标记旧数据**：查询失败保留上次读数，并显示 `Stale`。
 - **可选开机启动**，默认关闭。
 
-不显示 Dock 图标，不依赖第三方软件包，不收集分析数据，也不调用模型生成内容。
+- **签名自更新**：官方发布包通过 Sparkle 2 更新，自动检查由用户选择，下载与安装均需确认。
+
+不显示 Dock 图标、不收集分析数据，也不调用模型生成内容。Sparkle 是唯一的第三方软件包依赖。
 
 ## 环境要求
 
@@ -37,6 +39,18 @@ Weekly: 83% · 3d 6h
 | 测试 | 已登录的 macOS 图形桌面会话；部分检查会创建原生窗口 |
 
 即使构建目标支持较早的 macOS，编译液态玻璃 API 仍需要较新的 SDK。目前已在 Apple Silicon 和 Codex CLI `0.166.0` 上验证，尚未验证 Intel 和较早的 macOS 运行环境。
+
+## 官方安装包与更新
+
+官方安装包支持 **Apple Silicon、macOS 14+**。从 [GitHub Releases](https://github.com/bestdonger/QuotaBar/releases) 下载 `QuotaBar-<版本>-arm64.zip`，解压并退出已有 QuotaBar，将 `QuotaBar.app` 放到 `~/Applications/`，替换旧版。只保留一个安装副本，原有偏好设置会保留。
+
+**首个支持自更新的版本 0.2.0 正在准备为草稿。草稿附件不对外公开，正式发布前请从源码安装。**
+
+安装包使用 ad-hoc 签名，**没有 Apple Developer ID 签名或公证**。首次打开可能被 macOS 阻止。如果你信任该版本，尝试打开后，可在 **系统设置 → 隐私与安全性 → 仍要打开** 中允许运行（如果系统提供此选项）。更新签名不能替代首次安装的 Gatekeeper 检查，不要全局关闭 Gatekeeper。
+
+官方包首次启动时会询问是否自动检查更新。允许后，Sparkle 会在 App 运行期间每天检查一次 GitHub 最新公开稳定版。**Settings → Updates** 提供 **Check for Updates…** 和自动检查开关；原生弹窗展示更新说明，并在下载、安装前请求确认。更新源与安装包均校验签名，后台检查失败不影响额度展示。更新请求会访问 GitHub 及其下载基础设施，不上传系统信息报告。
+
+源码构建默认禁用官方更新，避免替换本地修改。没有 Sparkle 的旧版不能自行升级出更新功能：0.2.0 正式发布后，需要手动安装一次官方包。草稿版本不会进入公开更新源。
 
 ## 从源码安装
 
@@ -57,7 +71,7 @@ open ~/Applications/QuotaBar.app
 
 **构建脚本会直接安装到 `~/Applications/QuotaBar.app`。** 如果 App 正在运行，脚本会关闭它、替换新版并重新打开；原有偏好设置保留。安装过程会校验新包，替换后校验失败则恢复旧版。
 
-构建产物使用本机 ad-hoc 签名，没有 Developer ID 签名和公证。目前不提供已公证的安装包或自动更新。
+源码构建使用本机 ad-hoc 签名，没有 Developer ID 签名和公证。设置页会标明开发包，官方自更新保持禁用。
 
 更新源码安装：
 
@@ -121,6 +135,10 @@ QuotaBar 不发送模型生成请求、不抓取浏览器 Cookie、不复制凭�
 # 运行测试，不查询真实账号
 bash scripts/test.sh
 
+# 验证真实 Sparkle 弹窗、签名拒绝、安装与重启
+# 仅使用临时应用、本机更新源和临时测试密钥，不使用发布私钥
+python3 scripts/test-updates.py
+
 # 渲染模拟数据，并检查已连接屏幕上的窗口行为
 swift run --build-system native QuotaBar --self-test --render-fixtures "$PWD/dist/qa"
 ```
@@ -137,7 +155,7 @@ swift run --build-system native QuotaBar --self-test --render-fixtures "$PWD/dis
 | `scripts/` | 构建、事务式安装、测试和图标生成 |
 | `Resources/` | 应用元数据和图标 |
 
-欢迎提交 Issue 和 Pull Request，参见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+欢迎提交 Issue 和 Pull Request，参见 [CONTRIBUTING.md](CONTRIBUTING.md)。打包、签名密钥备份及仅创建草稿的发布流程见 [发布指南](docs/RELEASING.zh-CN.md)。
 
 ## 卸载
 
@@ -153,4 +171,4 @@ defaults delete local.quotabar.app
 
 ## 许可证
 
-[MIT](LICENSE)。QuotaBar 是独立项目，与 OpenAI 没有关联，也未获其背书。
+[MIT](LICENSE)。Sparkle 的许可证和第三方声明随安装包提供，位于 `Contents/Resources/Sparkle-LICENSE.txt` 及 framework 中。QuotaBar 是独立项目，与 OpenAI 没有关联，也未获其背书。
