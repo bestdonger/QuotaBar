@@ -44,7 +44,7 @@ A newer SDK is required to compile the Liquid Glass APIs even when targeting old
 
 Official packages target **Apple Silicon, macOS 14+**. Download `QuotaBar-<version>-arm64.zip` from [GitHub Releases](https://github.com/bestdonger/QuotaBar/releases), extract it, quit any existing QuotaBar, and move `QuotaBar.app` to `~/Applications/`, replacing the old copy. Keep only one installed copy; preferences are retained.
 
-**The first updater release, 0.2.0, is being prepared as a draft. Draft assets are not public; use the source instructions until it is published.**
+**[QuotaBar 0.2.0 is available](https://github.com/bestdonger/QuotaBar/releases/tag/v0.2.0).** It is the first release with self-updates. The public update feed and versioned package have been downloaded without authentication and verified against the signed release artifacts.
 
 Packages are ad-hoc signed, **not Apple Developer ID signed or notarized**. On first launch, macOS may block the app. If you trust this release, try opening it, then use **System Settings → Privacy & Security → Open Anyway** if offered. Update signatures do not remove Gatekeeper's first-install checks; do not disable Gatekeeper globally.
 

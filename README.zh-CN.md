@@ -44,7 +44,7 @@ Weekly: 83% · 3d 6h
 
 官方安装包支持 **Apple Silicon、macOS 14+**。从 [GitHub Releases](https://github.com/bestdonger/QuotaBar/releases) 下载 `QuotaBar-<版本>-arm64.zip`，解压并退出已有 QuotaBar，将 `QuotaBar.app` 放到 `~/Applications/`，替换旧版。只保留一个安装副本，原有偏好设置会保留。
 
-**首个支持自更新的版本 0.2.0 正在准备为草稿。草稿附件不对外公开，正式发布前请从源码安装。**
+**[QuotaBar 0.2.0 已正式发布](https://github.com/bestdonger/QuotaBar/releases/tag/v0.2.0)。** 这是首个支持自更新的版本。公开更新源和版本安装包已通过未登录下载验证，与签名发布产物一致。
 
 安装包使用 ad-hoc 签名，**没有 Apple Developer ID 签名或公证**。首次打开可能被 macOS 阻止。如果你信任该版本，尝试打开后，可在 **系统设置 → 隐私与安全性 → 仍要打开** 中允许运行（如果系统提供此选项）。更新签名不能替代首次安装的 Gatekeeper 检查，不要全局关闭 Gatekeeper。
 
