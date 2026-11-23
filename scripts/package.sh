@@ -14,6 +14,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Framewor
 cp "$BIN_DIR/QuotaBar" "$APP/Contents/MacOS/QuotaBar"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+ditto Sources/QuotaBar/ProviderIcons "$APP/Contents/Resources/ProviderIcons"
 cp .build/checkouts/Sparkle/LICENSE "$APP/Contents/Resources/Sparkle-LICENSE.txt"
 ditto "$BIN_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 /usr/libexec/PlistBuddy -c "Set :QBDistribution $MODE" "$APP/Contents/Info.plist"

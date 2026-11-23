@@ -73,8 +73,11 @@ enum SelfChecks {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             try render(QuotaPanel(model: model, openSettings: {}), size: NSSize(width: 380, height: 490),
                        to: url.appendingPathComponent("panel-fixture.png"))
-            try render(SettingsPanel(model: model), size: NSSize(width: 500, height: 690),
-                       to: url.appendingPathComponent("settings-fixture.png"))
+            let settings = SettingsWindow(model: model)
+            settings.orderBack(nil)
+            try await Task.sleep(nanoseconds: 100_000_000)
+            try saveImage(of: settings.settingsContent, to: url.appendingPathComponent("settings-fixture.png"))
+            settings.close()
             model.errorMessage = QuotaError.authentication.localizedDescription
             try render(QuotaPanel(model: model, openSettings: {}), size: NSSize(width: 380, height: 540),
                        to: url.appendingPathComponent("stale-fixture.png"))
@@ -99,6 +102,7 @@ enum SelfChecks {
         try await PanelLayoutChecks.run(model: model)
         try await SettingsWindowChecks.run(model: model)
         try await RefreshChecks.run()
+        try await AntigravityChecks.run()
         try UpdateChecks.run()
     }
 
@@ -118,13 +122,17 @@ enum SelfChecks {
         window.orderBack(nil)
         hosting.layoutSubtreeIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.25))
-        guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else {
+        try saveImage(of: hosting, to: url)
+        window.orderOut(nil)
+    }
+
+    private static func saveImage(of view: NSView, to url: URL) throws {
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
             throw CheckError.failed("render bitmap")
         }
-        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+        view.cacheDisplay(in: view.bounds, to: bitmap)
         guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CheckError.failed("render PNG") }
         try png.write(to: url)
-        window.orderOut(nil)
     }
 
     enum CheckError: Error { case failed(String) }

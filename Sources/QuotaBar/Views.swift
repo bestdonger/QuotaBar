@@ -7,99 +7,132 @@ struct QuotaPanel: View {
     var openSettings: () -> Void
     var onActionsLayout: ((CGRect) -> Void)? = nil
 
-    private var detailHeight: CGFloat {
-        min(340, CGFloat(max(1, model.windows.count)) * 112
-            + (model.errorMessage == nil ? 0 : 96)
-            + (model.stale ? 36 : 0)
-            + (model.allowed == false ? 60 : 0))
+    private func providerHeader(_ provider: QuotaProvider, date: Date?, stale: Bool, updating: Bool = false) -> some View {
+        HStack(spacing: 7) {
+            Image(nsImage: provider.mark)
+                .resizable().scaledToFit().frame(width: 19, height: 19)
+                .accessibilityHidden(true)
+            Text(provider.name).font(.system(size: 16, weight: .semibold))
+            Spacer()
+            if updating {
+                Text("Updating…").foregroundStyle(.secondary)
+            } else if let date {
+                if stale { Text("Stale").foregroundStyle(.orange) }
+                Text(date, format: .dateTime.hour().minute())
+                    .foregroundStyle(.secondary)
+                    .help("Last updated " + date.formatted())
+                    .accessibilityLabel("Last updated " + date.formatted())
+            }
+        }
+        .font(.caption.monospacedDigit())
     }
 
-    private func resetDescription(_ window: QuotaWindow) -> String {
-        guard let reset = window.resetAt else { return "Reset time unavailable" }
-        if reset <= model.now { return "Reset pending · awaiting service update" }
-        return "Resets in \(QuotaDisplay.countdown(to: reset, now: model.now))"
+    private func quotaRow(_ window: QuotaWindow, label: String, tint: Color) -> some View {
+        let reset = window.resetAt
+        let countdown = reset.map { QuotaDisplay.countdown(to: $0, now: model.now) }
+        let resetText = countdown == "Reset pending" ? "Pending" : countdown ?? "—"
+        let resetDetail = reset.map { "Resets " + $0.formatted() } ?? "Reset time unavailable"
+        return HStack(spacing: 8) {
+            Text(label).lineLimit(2)
+            Spacer(minLength: 4)
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.primary.opacity(0.10))
+                    Capsule().fill(window.remaining <= 10 ? Color.orange : tint)
+                        .frame(width: geometry.size.width * window.remaining / 100)
+                }
+            }
+            .frame(width: 42, height: 4).accessibilityHidden(true)
+            Text(window.percent)
+                .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(width: 46, alignment: .trailing)
+            HStack(spacing: 4) {
+                Image(systemName: "clock").font(.system(size: 9))
+                Text(resetText).font(.caption.monospacedDigit())
+            }
+            .foregroundStyle(.secondary)
+            .frame(width: 68, alignment: .trailing)
+        }
+        .font(.system(size: 13))
+        .frame(minHeight: 22)
+        .help(resetDetail)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(window.label), \(window.percent) remaining. \(resetDetail)")
     }
 
-    private func englishDate(_ date: Date, includeDate: Bool = false) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US")
-        formatter.dateStyle = includeDate ? .medium : .none
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                providerHeader(.codex, date: model.lastUpdated, stale: model.stale, updating: model.refreshing)
+                if model.windows.isEmpty {
+                    Text(model.refreshing ? "Reading subscription…" : "Quota unavailable")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                ForEach(model.windows) { window in
+                    quotaRow(window, label: window.label, tint: .blue)
+                }
+                if model.allowed == false {
+                    Label("Subscription usage restricted", systemImage: "exclamationmark.shield")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+                if let error = model.errorMessage {
+                    Text(error).font(.caption).foregroundStyle(.orange)
+                    Text("Next retry: \(model.nextRefresh.formatted(date: .omitted, time: .shortened))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 10) {
+                providerHeader(.antigravity, date: model.antigravity?.capturedAt, stale: model.antigravityStale)
+                if let reading = model.antigravity {
+                    ForEach(reading.groups, id: \.name) { group in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(group.name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                            ForEach(group.buckets, id: \.id) { bucket in
+                                if let window = group.window(for: bucket) {
+                                    let label = bucket.window == "weekly" ? "Weekly" : bucket.window == "5h" ? "5-hour" : bucket.name
+                                    quotaRow(window, label: label, tint: .indigo)
+                                } else {
+                                    LabeledContent(bucket.name) {
+                                        if bucket.disabled == true { Text("Disabled") }
+                                        else if let amount = bucket.remainingAmount { Text("\(amount.formatted()) remaining") }
+                                        else { Text("Unavailable") }
+                                    }.font(.callout)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text("Waiting for the first reading.").font(.callout).foregroundStyle(.secondary)
+                }
+                if let error = model.antigravityFileError {
+                    Text(error).font(.caption).foregroundStyle(.orange)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Label("QuotaBar", systemImage: "gauge.with.dots.needle.50percent")
-                    .font(.headline)
-                Spacer()
-                Text(model.refreshing ? "Updating…" : model.stale ? "Stale" : model.lastUpdated == nil ? "Unavailable" : "Updated")
-                    .font(.caption).foregroundStyle(model.stale ? Color.orange : Color.secondary)
+        VStack(spacing: 12) {
+            ViewThatFits(in: .vertical) {
+                details.fixedSize(horizontal: false, vertical: true)
+                ScrollView { details }.scrollIndicators(.hidden)
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if model.windows.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(model.refreshing ? "Reading your subscription" : "Quota unavailable")
-                                .font(.title3.weight(.semibold))
-                            Text("Uses your existing Codex sign-in. No API key is needed.")
-                                .font(.callout).foregroundStyle(.secondary)
-                        }
-                    }
-                    ForEach(model.windows) { window in
-                        VStack(alignment: .leading, spacing: 7) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(window.label).font(.headline)
-                                Spacer()
-                                Text(window.percent).font(.system(size: 25, weight: .medium, design: .rounded)).monospacedDigit()
-                                Text("remaining").font(.caption).foregroundStyle(.secondary)
-                            }
-                            ProgressView(value: window.remaining, total: 100)
-                                .tint(window.remaining <= 10 ? .orange : .accentColor)
-                                .accessibilityLabel("\(window.label) quota remaining")
-                                .accessibilityValue(window.percent)
-                            Text(resetDescription(window))
-                                .font(.callout).foregroundStyle(.secondary)
-                            if let reset = window.resetAt {
-                                Text(englishDate(reset, includeDate: true))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    if model.allowed == false {
-                        Label("Subscription usage is currently restricted by the service.", systemImage: "exclamationmark.shield")
-                            .font(.callout).foregroundStyle(.orange)
-                    }
-                    if let error = model.errorMessage {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                    }
-                    if model.stale {
-                        Text("Showing the last successful reading, not current quota.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(minHeight: 0, idealHeight: detailHeight, maxHeight: detailHeight)
-            .layoutPriority(-1)
             Divider()
-            VStack(alignment: .leading, spacing: 4) {
-                Text(model.lastUpdated.map { "Last updated: \(englishDate($0))" } ?? "No successful reading yet")
-                Text("Refresh interval: \(model.refreshMinutes) min")
-                if model.errorMessage != nil {
-                    Text("Next retry: \(englishDate(model.nextRefresh))")
-                }
-            }.font(.caption).foregroundStyle(.secondary)
-            HStack {
+            HStack(spacing: 12) {
                 Button(action: { model.refresh() }) {
-                    Label("Refresh Now", systemImage: "arrow.clockwise")
+                    Label("Refresh", systemImage: "arrow.clockwise")
                 }.disabled(model.refreshing)
+                Text("Every \(model.refreshMinutes) min").font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Settings…", action: openSettings)
-                Button("Quit") { NSApp.terminate(nil) }
+                Button(action: openSettings) { Image(systemName: "gearshape") }
+                    .accessibilityLabel("Settings").help("Settings…")
+                Button(action: { NSApp.terminate(nil) }) { Image(systemName: "power") }
+                    .accessibilityLabel("Quit QuotaBar").help("Quit QuotaBar")
             }
-            .controlSize(.small)
+            .buttonStyle(.borderless)
             .background {
                 if let onActionsLayout {
                     GeometryReader { geometry in
@@ -111,7 +144,7 @@ struct QuotaPanel: View {
                 }
             }
         }
-        .padding(20).frame(width: 380)
+        .padding(16).frame(width: 380)
         .coordinateSpace(name: "quota-panel")
         .environment(\.locale, Locale(identifier: "en_US"))
     }
@@ -137,6 +170,15 @@ struct SettingsPanel: View {
                     Toggle(window.label, isOn: Binding(
                         get: { model.settings.selects(window) },
                         set: { model.select(window, enabled: $0) }
+                    ))
+                }
+                ForEach(model.antigravity?.windows ?? []) { window in
+                    Toggle(window.label, isOn: Binding(
+                        get: { model.antigravityIDs.contains(window.id) },
+                        set: { enabled in
+                            if enabled { model.antigravityIDs.insert(window.id) }
+                            else { model.antigravityIDs.remove(window.id) }
+                        }
                     ))
                 }
             }

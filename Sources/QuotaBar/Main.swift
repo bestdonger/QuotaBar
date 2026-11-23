@@ -6,19 +6,18 @@ import Darwin
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let model = AppModel()
+    let model = AppModel(snapshotDirectory: AntigravityFiles.directory)
     private var statusItem: NSStatusItem!
     private lazy var panels = PanelController(model: model)
+    private var lastRows: [StatusRow]?
     private var subscription: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: "gauge.with.dots.needle.50percent", accessibilityDescription: "QuotaBar")
-            button.image?.isTemplate = true
-            button.imagePosition = .imageLeading
-            button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+            button.imagePosition = .imageOnly
+            button.imageScaling = .scaleNone
             button.target = self
             button.action = #selector(togglePanel(_:))
         }
@@ -41,10 +40,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatus() {
-        let title = model.title
-        statusItem.button?.title = title.isEmpty ? "" : " " + title
-        statusItem.button?.toolTip = "QuotaBar — " + (title.isEmpty ? "Click for subscription quota" : title)
-        statusItem.button?.setAccessibilityLabel("QuotaBar. " + (title.isEmpty ? "Subscription quota" : title))
+        let rows = model.statusRows(compact: true)
+        if rows != lastRows {
+            statusItem.button?.image = MenuBarImage.render(rows)
+            lastRows = rows
+        }
+        let details = model.statusRows(compact: false).map { "\($0.provider.name): \($0.text)" }.joined(separator: "\n")
+        let description = details.isEmpty ? "QuotaBar" : details
+        statusItem.button?.toolTip = description
+        statusItem.button?.setAccessibilityLabel(description)
         panels.layoutPanel()
     }
 

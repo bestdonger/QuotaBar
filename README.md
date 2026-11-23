@@ -2,7 +2,7 @@
 
 # QuotaBar
 
-**Your Codex subscription quota, in the macOS menu bar.**
+**Codex and Antigravity subscription quotas in the macOS menu bar.**
 
 QuotaBar shows remaining quota and time until reset without opening a terminal or dashboard. It is a native SwiftUI + AppKit app with Liquid Glass on macOS 26 and later.
 
@@ -18,6 +18,7 @@ Weekly: 83% · 3d 6h
 
 - **Account-level subscription quota** using your existing Codex sign-in.
 - **Configurable menu bar:** show remaining quota, reset countdown, or just an icon; choose which returned windows to display.
+- **Optional Antigravity snapshots** add a second menu bar row for Gemini Weekly below Codex. Each row uses its provider icon. The panel lists all reported model groups.
 - **Weekly by default.** Other windows appear only when the service reports them.
 - **Automatic refresh:** every 1, 5, 10, or 15 minutes; defaults to 1 minute. Manual refresh is also available.
 - **Native Liquid Glass** on macOS 26+, with a unified glass title bar and content area in Settings. Older supported macOS versions use system material.
@@ -100,7 +101,19 @@ Each refresh starts a short-lived `codex app-server --stdio` process and calls `
 
 The result belongs to the subscription account signed into Codex. Activity from Pi or another client is reflected only if it consumes that same subscription allowance. Independent API-key billing is not included.
 
-QuotaBar does not send a model turn, scrape browser cookies, copy credentials, or modify Codex/Pi configuration. Codex manages its own authentication and credential refresh. Quota snapshots stay in memory; only app preferences are persisted.
+QuotaBar does not send a model turn, scrape browser cookies, copy credentials, or modify Codex/Pi configuration. Codex manages its own authentication and credential refresh. Codex quota snapshots stay in memory.
+
+### Personal Antigravity snapshot
+
+With a signed-in Antigravity CLI (`agy` 1.1.11+) and Python 3.8+, run the following from the source checkout:
+
+```bash
+python3 scripts/install-antigravity-collector.py
+```
+
+Run the installer again after updating the collector script. It copies a personal collector into Application Support and registers a user LaunchAgent. While QuotaBar runs, the collector calls `agy -p /usage --output-format json` on the same interval selected for Codex (1, 5, 10, or 15 minutes). Failed queries back off independently and preserve the last successful reading. Launch and wake check whether a new reading is due.
+
+QuotaBar reads `~/Library/Application Support/QuotaBar/antigravity-quota.json` on startup, on file changes, when opening the panel and on **Refresh Now**. The file contains the capture time and model-group quota windows. The default menu selection adds Gemini Weekly; choose other windows in Settings. Run `python3 scripts/install-antigravity-collector.py --uninstall` to stop collection. Remove the snapshot to clear the last reading.
 
 ### What is intentionally not shown
 

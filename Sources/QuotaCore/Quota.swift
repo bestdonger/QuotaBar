@@ -125,7 +125,8 @@ public enum QuotaDisplay {
     }
 
     public static func title(windows: [QuotaWindow], settings: DisplaySettings, now: Date,
-                             stale: Bool, hasLoaded: Bool, loading: Bool, blocked: Bool = false) -> String {
+                             stale: Bool, hasLoaded: Bool, loading: Bool, blocked: Bool = false,
+                             compactSingleWindow: Bool = false) -> String {
         guard settings.showQuota || settings.showCountdown else { return "" }
         if settings.selectedIDs?.isEmpty == true { return "" }
         guard hasLoaded else { return loading ? "Loading…" : "Unavailable" }
@@ -138,7 +139,8 @@ public enum QuotaDisplay {
             var pieces: [String] = []
             if settings.showQuota { pieces.append(w.percent) }
             if settings.showCountdown { pieces.append(countdown(to: w.resetAt, now: now)) }
-            return "\(w.label): \(pieces.joined(separator: " · "))"
+            let values = pieces.joined(separator: " · ")
+            return compactSingleWindow && selected.count == 1 ? values : "\(w.label): \(values)"
         }.joined(separator: " | ")
         return title + suffix
     }

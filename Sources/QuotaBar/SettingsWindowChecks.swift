@@ -32,6 +32,25 @@ enum SettingsWindowChecks {
             window.setContentSize(size)
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 100_000_000)
+            guard let scroll = window.settingsContent.settingsScrollView, let bar = scroll.verticalScroller else {
+                throw SelfChecks.CheckError.failed("missing settings scrollbar")
+            }
+            if scroll.scrollerStyle == .legacy {
+                let knob = bar.rect(for: .knob)
+                let hit = bar.convert(NSPoint(x: knob.minX + 1, y: knob.midY), to: nil)
+                try check(knob.height > 20 && bar.testPart(hit) == .knob,
+                          "settings thumb retains native length and drag target in \(appearance.rawValue)")
+                guard let bitmap = bar.bitmapImageRepForCachingDisplay(in: bar.bounds) else {
+                    throw SelfChecks.CheckError.failed("cannot render settings scrollbar")
+                }
+                bar.cacheDisplay(in: bar.bounds, to: bitmap)
+                let y = Int(knob.midY * CGFloat(bitmap.pixelsHigh) / bar.bounds.height)
+                let ink = (0..<bitmap.pixelsWide).filter { (bitmap.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.05 }
+                let width = CGFloat(ink.count) * bar.bounds.width / CGFloat(bitmap.pixelsWide)
+                try check(abs(width - 3) < 0.6, "settings scrollbar paints a three-point thumb in \(appearance.rawValue)")
+            } else {
+                try check(bar.controlSize == .mini, "settings use the compact native overlay scrollbar")
+            }
             let form = window.settingsContent.convert(window.settingsContent.bounds, to: nil)
             try check(abs(form.maxY - window.contentLayoutRect.maxY) < 1
                       && form.maxY < window.frame.height && form.width > 300,
@@ -40,6 +59,6 @@ enum SettingsWindowChecks {
         try check([NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].allSatisfy {
             window.standardWindowButton($0)?.isHidden == false
         }, "native traffic-light window controls remain visible")
-        print("6 unified settings-window checks passed.")
+        print("Settings window layout and scrollbar checks passed.")
     }
 }

@@ -2,7 +2,7 @@
 
 # QuotaBar
 
-**在 macOS 菜单栏查看 Codex 订阅额度。**
+**在 macOS 菜单栏查看 Codex 和 Antigravity 订阅额度。**
 
 无需打开终端或网页，直接查看剩余额度和重置倒计时。使用 SwiftUI + AppKit 构建，在 macOS 26 及以上版本使用原生液态玻璃。
 
@@ -18,6 +18,7 @@ Weekly: 83% · 3d 6h
 
 - **账号级订阅额度**：复用 Codex 已有登录态。
 - **可配置菜单栏**：独立开关剩余额度、重置倒计时，选择展示哪些额度窗口，也可只保留图标。
+- **可选 Antigravity 快照**：菜单栏分两行展示，上行是 Codex 图标和读数，下行是 Antigravity 图标和 Gemini 周额度。面板列出各模型组的额度窗口。
 - **默认展示 Weekly**，其他窗口以服务端实际返回为准。
 - **自动刷新**：可选 1、5、10、15 分钟，默认 1 分钟，也支持手动刷新。
 - **原生液态玻璃**：macOS 26+ 使用 Liquid Glass，设置窗口的标题栏与内容区共用一整块玻璃背景；较早的受支持系统使用系统材质。
@@ -100,7 +101,19 @@ bash scripts/build.sh
 
 结果属于当前登录 Codex 的订阅账号。Pi 或其他客户端的使用，只有消耗同一订阅额度时才会反映在这里；独立 API Key 账单不包含在内。
 
-QuotaBar 不发送模型生成请求、不抓取浏览器 Cookie、不复制凭据，也不修改 Codex/Pi 配置。认证及凭据刷新由 Codex 自己处理。额度快照仅保存在内存中，持久化的只有应用偏好设置。
+QuotaBar 不发送模型生成请求、不抓取浏览器 Cookie、不复制凭据，也不修改 Codex/Pi 配置。认证及凭据刷新由 Codex 自己处理。Codex 额度快照仅保存在内存中。
+
+### Antigravity 个人额度快照
+
+在本机登录 Antigravity CLI（`agy` 1.1.11 或更高版本），然后用 Python 3.8+ 在源码目录运行：
+
+```bash
+python3 scripts/install-antigravity-collector.py
+```
+
+采集脚本更新后，再运行一次安装器即可。安装器会把个人采集脚本复制到 Application Support，并注册当前用户的 LaunchAgent。QuotaBar 运行时，脚本按 **Settings → Refresh interval** 的设置查询，可选 1、5、10 或 15 分钟。查询失败会独立退避，保留上次成功的读数。启动或唤醒时会检查快照是否到期。
+
+快照位于 `~/Library/Application Support/QuotaBar/antigravity-quota.json`，包含采集时间和各模型组的额度窗口。文件更新、打开面板或点击 **Refresh Now** 时，QuotaBar 会重新读取快照。菜单栏默认增加 Gemini 周额度，其他窗口可在设置中勾选。运行 `python3 scripts/install-antigravity-collector.py --uninstall` 可停止采集，删除快照可清除最后一次读数。
 
 ### 不展示的内容
 

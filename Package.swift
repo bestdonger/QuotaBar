@@ -9,6 +9,7 @@ let package = Package(
     targets: [
         .target(name: "QuotaCore"),
         .executableTarget(name: "QuotaBar", dependencies: ["QuotaCore", .product(name: "Sparkle", package: "Sparkle")],
+                          resources: [.copy("ProviderIcons")],
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
         .executableTarget(name: "QuotaCoreChecks", dependencies: ["QuotaCore"], path: "Tests/QuotaCoreTests")
     ],

@@ -7,6 +7,14 @@ import QuotaCore
 final class AppModel: ObservableObject {
     let updates = UpdateController()
     private let defaults: UserDefaults
+    private let antigravityFiles: AntigravityFiles?
+    @Published private(set) var antigravity: AntigravitySnapshot?
+    @Published private var snapshotReadError: String?
+    @Published private var collectorSessionError: String?
+    var antigravityFileError: String? { snapshotReadError ?? collectorSessionError }
+    @Published var antigravityIDs: Set<String> {
+        didSet { defaults.set(antigravityIDs.sorted(), forKey: "selectedAntigravityWindows") }
+    }
     private let fetchQuota: @Sendable (String) async throws -> QuotaResult
     @Published var windows: [QuotaWindow] = []
     @Published var lastUpdated: Date?
@@ -24,6 +32,7 @@ final class AppModel: ObservableObject {
     @Published var refreshMinutes: Int { didSet {
         defaults.set(refreshMinutes, forKey: "refreshMinutes")
         scheduleRefresh(after: Double(refreshMinutes) * 60)
+        publishCollectorSession()
     } }
     @Published var codexPath: String { didSet {
         defaults.set(codexPath, forKey: "codexPath")
@@ -38,16 +47,19 @@ final class AppModel: ObservableObject {
     private var requestVersion = 0
     private var pendingRefresh = false
 
-    init(defaults: UserDefaults = .standard,
+    init(defaults: UserDefaults = .standard, snapshotDirectory: URL? = nil,
          fetchQuota: @escaping @Sendable (String) async throws -> QuotaResult = { path in
              try await Task.detached(priority: .utility) { try CodexClient.fetch(executable: path) }.value
          }) {
         self.defaults = defaults
+        antigravityFiles = snapshotDirectory.map { AntigravityFiles(directory: $0) }
         self.fetchQuota = fetchQuota
         defaults.register(defaults: ["showQuota": true, "showCountdown": true, "refreshMinutes": 1])
         showQuota = defaults.bool(forKey: "showQuota")
         showCountdown = defaults.bool(forKey: "showCountdown")
         selectedIDs = defaults.stringArray(forKey: "selectedWindows").map(Set.init)
+        antigravityIDs = Set(defaults.stringArray(forKey: "selectedAntigravityWindows")
+            ?? (defaults.stringArray(forKey: "selectedWindows") == [] ? [] : ["antigravity:gemini-weekly"]))
         let minutes = defaults.integer(forKey: "refreshMinutes")
         refreshMinutes = [1, 5, 10, 15].contains(minutes) ? minutes : 1
         codexPath = defaults.string(forKey: "codexPath") ?? ""
@@ -63,14 +75,51 @@ final class AppModel: ObservableObject {
             || now.timeIntervalSince(lastUpdated) > Double(refreshMinutes) * 60 + 30
             || windows.contains { ($0.resetAt.map { $0 <= now }) ?? false }
     }
-    var title: String {
-        QuotaDisplay.title(windows: windows, settings: settings, now: now, stale: stale,
-                           hasLoaded: lastUpdated != nil, loading: refreshing, blocked: allowed == false)
+    var title: String { statusRows(compact: false).map(\.text).joined(separator: " | ") }
+
+    func statusRows(compact: Bool) -> [StatusRow] {
+        let codex = QuotaDisplay.title(windows: windows, settings: settings, now: now, stale: stale,
+                           hasLoaded: lastUpdated != nil, loading: refreshing, blocked: allowed == false,
+                           compactSingleWindow: compact)
+        var rows = codex.isEmpty ? [] : [StatusRow(provider: .codex, text: codex)]
+        guard let antigravity else { return rows }
+        let display = DisplaySettings(showQuota: showQuota, showCountdown: showCountdown, selectedIDs: antigravityIDs)
+        let extra = QuotaDisplay.title(windows: antigravity.windows, settings: display, now: now,
+                                       stale: antigravityStale, hasLoaded: true, loading: false, compactSingleWindow: compact)
+        if !extra.isEmpty { rows.append(StatusRow(provider: .antigravity, text: extra)) }
+        return rows
+    }
+    var antigravityStale: Bool {
+        guard let antigravity else { return false }
+        return antigravityFileError != nil || now.timeIntervalSince(antigravity.capturedAt) > Double(refreshMinutes) * 60 + 30
+            || antigravity.windows.contains { ($0.resetAt.map { $0 <= now }) ?? false }
+    }
+    func readAntigravity() {
+        guard let antigravityFiles else { return }
+        do {
+            let reading = try AntigravitySnapshot.read(from: antigravityFiles.directory)
+            if antigravity != reading { antigravity = reading; now = Date() }
+            if snapshotReadError != nil { snapshotReadError = nil }
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            if antigravity != nil { antigravity = nil }
+            if snapshotReadError != nil { snapshotReadError = nil }
+        } catch {
+            snapshotReadError = "Could not read the Antigravity snapshot."
+        }
+    }
+    private func publishCollectorSession(woke: Bool = false) {
+        do {
+            try antigravityFiles?.publish(minutes: refreshMinutes, woke: woke)
+            collectorSessionError = nil
+        } catch { collectorSessionError = "Could not notify the personal collector." }
     }
     var executable: String? { CodexClient.locate(override: codexPath) }
 
     func start() {
         guard timer == nil else { return }
+        do {
+            try antigravityFiles?.start(minutes: refreshMinutes) { [weak self] in self?.readAntigravity() }
+        } catch { collectorSessionError = "Could not watch the Antigravity snapshot folder." }
         let displayTimer = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.now = Date() }
         }
@@ -85,6 +134,8 @@ final class AppModel: ObservableObject {
     }
 
     func handleWake() {
+        publishCollectorSession(woke: true)
+        readAntigravity()
         invalidateRefresh(clearSnapshot: false)
     }
 
@@ -117,6 +168,7 @@ final class AppModel: ObservableObject {
     var scheduledRefreshDate: Date? { refreshTimer?.fireDate }
 
     func stop() {
+        antigravityFiles?.stop()
         timer?.invalidate(); timer = nil
         refreshTimer?.invalidate(); refreshTimer = nil
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
@@ -126,6 +178,7 @@ final class AppModel: ObservableObject {
     }
 
     func refresh() {
+        readAntigravity()
         guard !refreshing else { return }
         refreshTimer?.invalidate()
         refreshTimer = nil
@@ -170,6 +223,8 @@ final class AppModel: ObservableObject {
     }
 
     func select(_ window: QuotaWindow, enabled: Bool) {
+        // Persist the independent Antigravity choice when changing a legacy Codex selection.
+        defaults.set(antigravityIDs.sorted(), forKey: "selectedAntigravityWindows")
         var ids = selectedIDs ?? Set(windows.filter(\.isWeekly).map(\.id))
         if enabled { ids.insert(window.id) } else { ids.remove(window.id) }
         selectedIDs = ids
