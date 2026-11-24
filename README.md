@@ -8,11 +8,10 @@ QuotaBar shows remaining quota and time until reset without opening a terminal o
 
 [简体中文](README.zh-CN.md) · [MIT license](LICENSE)
 
-```text
-Weekly: 83% · 3d 6h
-```
+Example menu bar with both weekly quotas selected
 
-*Example values, not live account data.*
+<img src="Sources/QuotaBar/ProviderIcons/codex.svg" width="14" height="14" alt="Codex"> <code>83% · 3d 6h</code><br>
+<img src="Sources/QuotaBar/ProviderIcons/antigravity.svg" width="14" height="14" alt="Antigravity"> <code>92% · 5d 2h</code>
 
 ## Features
 
@@ -25,7 +24,6 @@ Weekly: 83% · 3d 6h
 - **Multi-display positioning** for the quota panel and Settings.
 - **Honest stale states:** failed requests retain the last reading with a `Stale` label.
 - **Optional Launch at Login**, disabled by default.
-
 - **Signed self-updates** in official release packages, powered by Sparkle 2. Checks are opt-in; downloads and installation require confirmation.
 
 No Dock icon, analytics, or model-generation requests. Sparkle is the only third-party package dependency.
@@ -43,15 +41,15 @@ A newer SDK is required to compile the Liquid Glass APIs even when targeting old
 
 ## Official packages and updates
 
-Official packages target **Apple Silicon, macOS 14+**. Download `QuotaBar-<version>-arm64.zip` from [GitHub Releases](https://github.com/bestdonger/QuotaBar/releases), extract it, quit any existing QuotaBar, and move `QuotaBar.app` to `~/Applications/`, replacing the old copy. Keep only one installed copy; preferences are retained.
+**[Download QuotaBar 0.3.0 for Apple Silicon](https://github.com/bestdonger/QuotaBar/releases/download/v0.3.0/QuotaBar-0.3.0-arm64.zip)** · macOS 14 or later · [Release notes](docs/releases/0.3.0.md)
 
-**[QuotaBar 0.2.0 is available](https://github.com/bestdonger/QuotaBar/releases/tag/v0.2.0).** It is the first release with self-updates. The public update feed and versioned package have been downloaded without authentication and verified against the signed release artifacts.
+- **First install or switching from a source build** — Extract the ZIP, quit QuotaBar if it is running, and move `QuotaBar.app` to `~/Applications/`, replacing the existing copy. Your preferences carry over.
+- **Already using the official 0.2.0 package** — Open **Settings → Updates → Check for Updates…** to upgrade in place.
+- **Want the Antigravity row?** [Set up the optional snapshot collector](#personal-antigravity-snapshot) once. Codex works on its own.
 
 Packages are ad-hoc signed, **not Apple Developer ID signed or notarized**. On first launch, macOS may block the app. If you trust this release, try opening it, then use **System Settings → Privacy & Security → Open Anyway** if offered. Update signatures do not remove Gatekeeper's first-install checks; do not disable Gatekeeper globally.
 
 The first official-package launch asks whether to check automatically. If enabled, Sparkle checks the latest public stable GitHub Release daily while the app runs. **Settings → Updates** also provides **Check for Updates…** and the automatic-check toggle. Native dialogs show release notes and ask before downloading and installing. Signed feeds and archives are verified; background failures do not interrupt quota display. Checks contact GitHub and its download infrastructure; system-profile reporting is disabled.
-
-Source builds deliberately disable official updates so locally modified code cannot be silently replaced. An older app without Sparkle cannot update itself into 0.2.0: install the first official package manually after publication. Draft releases never enter the public update feed.
 
 ## Install from source
 
@@ -95,7 +93,7 @@ Turning off both metrics, or deselecting all windows, leaves the icon visible. S
 
 ## How quota is read
 
-Each refresh starts a short-lived `codex app-server --stdio` process and calls `account/rateLimits/read` after the initialization handshake.
+Each Codex refresh starts a short-lived `codex app-server --stdio` process and calls `account/rateLimits/read` after the initialization handshake.
 
 **Refreshes make a network request through Codex.** QuotaBar is not an offline reader of local session logs. The countdown between requests is calculated locally.
 
@@ -105,7 +103,7 @@ QuotaBar does not send a model turn, scrape browser cookies, copy credentials, o
 
 ### Personal Antigravity snapshot
 
-With a signed-in Antigravity CLI (`agy` 1.1.11+) and Python 3.8+, run the following from the source checkout:
+Sign in to the Antigravity CLI (`agy` 1.1.11+) and make sure Python 3.8+ is available. If you installed QuotaBar from the app ZIP, download and extract the [0.3.0 source archive](https://github.com/bestdonger/QuotaBar/archive/refs/tags/v0.3.0.zip). Run this command from the extracted `QuotaBar-0.3.0` folder or from your source checkout. You can skip the app build step.
 
 ```bash
 python3 scripts/install-antigravity-collector.py
@@ -113,7 +111,7 @@ python3 scripts/install-antigravity-collector.py
 
 Run the installer again after updating the collector script. It copies a personal collector into Application Support and registers a user LaunchAgent. While QuotaBar runs, the collector calls `agy -p /usage --output-format json` on the same interval selected for Codex (1, 5, 10, or 15 minutes). Failed queries back off independently and preserve the last successful reading. Launch and wake check whether a new reading is due.
 
-QuotaBar reads `~/Library/Application Support/QuotaBar/antigravity-quota.json` on startup, on file changes, when opening the panel and on **Refresh Now**. The file contains the capture time and model-group quota windows. The default menu selection adds Gemini Weekly; choose other windows in Settings. Run `python3 scripts/install-antigravity-collector.py --uninstall` to stop collection. Remove the snapshot to clear the last reading.
+QuotaBar reads `~/Library/Application Support/QuotaBar/antigravity-quota.json` on startup, on file changes and when opening the panel. **Refresh Now** requests fresh Codex quota and rereads the saved Antigravity snapshot. The file contains the capture time and model-group quota windows. The default menu selection adds Gemini Weekly; choose other windows in Settings. Run `python3 scripts/install-antigravity-collector.py --uninstall` to stop collection. Remove the snapshot to clear the last reading.
 
 ### What is intentionally not shown
 
@@ -172,7 +170,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for bug reports and pull requests, and [R
 
 ## Uninstall
 
-Turn off **Launch at Login**, quit QuotaBar, and move `~/Applications/QuotaBar.app` to the Trash.
+If you enabled the Antigravity collector, run `python3 scripts/install-antigravity-collector.py --uninstall` from the source folder first. Turn off **Launch at Login**, quit QuotaBar, and move `~/Applications/QuotaBar.app` to the Trash.
 
 To also remove saved display preferences:
 

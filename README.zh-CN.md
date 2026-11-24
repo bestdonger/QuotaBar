@@ -8,11 +8,10 @@
 
 [English](README.md) · [MIT 许可证](LICENSE)
 
-```text
-Weekly: 83% · 3d 6h
-```
+同时勾选两个周额度时的菜单栏示例（应用界面为英文）
 
-*以上为展示示例，不是真实账号数据。应用界面目前为英文。*
+<img src="Sources/QuotaBar/ProviderIcons/codex.svg" width="14" height="14" alt="Codex"> <code>83% · 3d 6h</code><br>
+<img src="Sources/QuotaBar/ProviderIcons/antigravity.svg" width="14" height="14" alt="Antigravity"> <code>92% · 5d 2h</code>
 
 ## 功能
 
@@ -25,7 +24,6 @@ Weekly: 83% · 3d 6h
 - **多显示器定位**：额度面板和设置窗口跟随打开位置。
 - **明确标记旧数据**：查询失败保留上次读数，并显示 `Stale`。
 - **可选开机启动**，默认关闭。
-
 - **签名自更新**：官方发布包通过 Sparkle 2 更新，自动检查由用户选择，下载与安装均需确认。
 
 不显示 Dock 图标、不收集分析数据，也不调用模型生成内容。Sparkle 是唯一的第三方软件包依赖。
@@ -43,15 +41,15 @@ Weekly: 83% · 3d 6h
 
 ## 官方安装包与更新
 
-官方安装包支持 **Apple Silicon、macOS 14+**。从 [GitHub Releases](https://github.com/bestdonger/QuotaBar/releases) 下载 `QuotaBar-<版本>-arm64.zip`，解压并退出已有 QuotaBar，将 `QuotaBar.app` 放到 `~/Applications/`，替换旧版。只保留一个安装副本，原有偏好设置会保留。
+**[下载 QuotaBar 0.3.0（Apple Silicon）](https://github.com/bestdonger/QuotaBar/releases/download/v0.3.0/QuotaBar-0.3.0-arm64.zip)** · 适用于 macOS 14 及以上 · [版本说明](docs/releases/0.3.0.md)
 
-**[QuotaBar 0.2.0 已正式发布](https://github.com/bestdonger/QuotaBar/releases/tag/v0.2.0)。** 这是首个支持自更新的版本。公开更新源和版本安装包已通过未登录下载验证，与签名发布产物一致。
+- **首次安装或从源码版切换**：解压 ZIP，退出运行中的 QuotaBar，将 `QuotaBar.app` 移到 `~/Applications/` 并替换旧副本。原有偏好设置会保留。
+- **已安装官方 0.2.0**：打开 **Settings → Updates → Check for Updates…**，即可原地升级。
+- **要显示 Antigravity 一行**：首次使用时[安装个人快照采集脚本](#antigravity-个人额度快照)。只看 Codex 可以跳过这一步。
 
 安装包使用 ad-hoc 签名，**没有 Apple Developer ID 签名或公证**。首次打开可能被 macOS 阻止。如果你信任该版本，尝试打开后，可在 **系统设置 → 隐私与安全性 → 仍要打开** 中允许运行（如果系统提供此选项）。更新签名不能替代首次安装的 Gatekeeper 检查，不要全局关闭 Gatekeeper。
 
 官方包首次启动时会询问是否自动检查更新。允许后，Sparkle 会在 App 运行期间每天检查一次 GitHub 最新公开稳定版。**Settings → Updates** 提供 **Check for Updates…** 和自动检查开关；原生弹窗展示更新说明，并在下载、安装前请求确认。更新源与安装包均校验签名，后台检查失败不影响额度展示。更新请求会访问 GitHub 及其下载基础设施，不上传系统信息报告。
-
-源码构建默认禁用官方更新，避免替换本地修改。没有 Sparkle 的旧版不能自行升级出更新功能：0.2.0 正式发布后，需要手动安装一次官方包。草稿版本不会进入公开更新源。
 
 ## 从源码安装
 
@@ -95,7 +93,7 @@ bash scripts/build.sh
 
 ## 数据从哪里来？
 
-每次刷新都会启动一个短生命周期的 `codex app-server --stdio` 进程，完成初始化握手后调用 `account/rateLimits/read`。
+每次刷新 Codex 额度都会启动一个短生命周期的 `codex app-server --stdio` 进程，完成初始化握手后调用 `account/rateLimits/read`。
 
 **额度刷新会通过 Codex 联网请求，不是离线读取本地会话日志。** 两次请求之间的倒计时在本地计算。
 
@@ -105,7 +103,7 @@ QuotaBar 不发送模型生成请求、不抓取浏览器 Cookie、不复制凭�
 
 ### Antigravity 个人额度快照
 
-在本机登录 Antigravity CLI（`agy` 1.1.11 或更高版本），然后用 Python 3.8+ 在源码目录运行：
+先登录 Antigravity CLI（`agy` 1.1.11+），并确认本机有 Python 3.8+。如果安装的是官方 App，请下载并解压 [0.3.0 源码包](https://github.com/bestdonger/QuotaBar/archive/refs/tags/v0.3.0.zip)，进入 `QuotaBar-0.3.0` 目录运行下面的命令，无需编译 App。已有源码仓库也可直接在仓库根目录运行。
 
 ```bash
 python3 scripts/install-antigravity-collector.py
@@ -113,7 +111,7 @@ python3 scripts/install-antigravity-collector.py
 
 采集脚本更新后，再运行一次安装器即可。安装器会把个人采集脚本复制到 Application Support，并注册当前用户的 LaunchAgent。QuotaBar 运行时，脚本按 **Settings → Refresh interval** 的设置查询，可选 1、5、10 或 15 分钟。查询失败会独立退避，保留上次成功的读数。启动或唤醒时会检查快照是否到期。
 
-快照位于 `~/Library/Application Support/QuotaBar/antigravity-quota.json`，包含采集时间和各模型组的额度窗口。文件更新、打开面板或点击 **Refresh Now** 时，QuotaBar 会重新读取快照。菜单栏默认增加 Gemini 周额度，其他窗口可在设置中勾选。运行 `python3 scripts/install-antigravity-collector.py --uninstall` 可停止采集，删除快照可清除最后一次读数。
+快照位于 `~/Library/Application Support/QuotaBar/antigravity-quota.json`，包含采集时间和各模型组的额度窗口。启动 App、文件更新或打开面板时，QuotaBar 会读取快照。点击 **Refresh Now** 会联网更新 Codex 额度，Antigravity 一栏只重读本地快照。菜单栏默认增加 Gemini 周额度，其他窗口可在设置中勾选。运行 `python3 scripts/install-antigravity-collector.py --uninstall` 可停止采集，删除快照可清除最后一次读数。
 
 ### 不展示的内容
 
@@ -172,7 +170,7 @@ swift run --build-system native QuotaBar --self-test --render-fixtures "$PWD/dis
 
 ## 卸载
 
-关闭 **Launch at Login**，退出 QuotaBar，将 `~/Applications/QuotaBar.app` 移到废纸篓。
+如果启用了 Antigravity 采集，请先在源码目录运行 `python3 scripts/install-antigravity-collector.py --uninstall`。关闭 **Launch at Login**，退出 QuotaBar，将 `~/Applications/QuotaBar.app` 移到废纸篓。
 
 如需同时删除保存的展示设置：
 
