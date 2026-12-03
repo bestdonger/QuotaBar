@@ -41,11 +41,11 @@ A newer SDK is required to compile the Liquid Glass APIs even when targeting old
 
 ## Official packages and updates
 
-**[Download QuotaBar 0.3.0 for Apple Silicon](https://github.com/bestdonger/QuotaBar/releases/download/v0.3.0/QuotaBar-0.3.0-arm64.zip)** · macOS 14 or later · [Release notes](docs/releases/0.3.0.md)
+**[Download QuotaBar 0.4.0 for Apple Silicon](https://github.com/bestdonger/QuotaBar/releases/download/v0.4.0/QuotaBar-0.4.0-arm64.zip)** · macOS 14 or later · [Release notes](docs/releases/0.4.0.md)
 
 - **First install or switching from a source build** — Extract the ZIP, quit QuotaBar if it is running, and move `QuotaBar.app` to `~/Applications/`, replacing the existing copy. Your preferences carry over.
-- **Already using the official 0.2.0 package** — Open **Settings → Updates → Check for Updates…** to upgrade in place.
-- **Want the Antigravity row?** On the published 0.3.0 ZIP above, follow the [0.3.0 collector guide](https://github.com/bestdonger/QuotaBar/blob/v0.3.0/README.md#personal-antigravity-snapshot). Source builds from `main` (and newer releases) read interactive `agy` `statusLine` reports locally with no background CLI polling. Codex works on its own.
+- **Already using an official 0.2.0 or 0.3.0 package** — Open **Settings → Updates → Check for Updates…** to upgrade in place.
+- **Want the Antigravity row?** [Configure interactive `agy` `statusLine` caching](#antigravity-statusline-cache--manual-agy-usage---json) once—no background CLI polling. Codex works on its own.
 
 Packages are ad-hoc signed, **not Apple Developer ID signed or notarized**. On first launch, macOS may block the app. If you trust this release, try opening it, then use **System Settings → Privacy & Security → Open Anyway** if offered. Update signatures do not remove Gatekeeper's first-install checks; do not disable Gatekeeper globally.
 
@@ -103,7 +103,7 @@ QuotaBar does not send a model turn, scrape browser cookies, copy credentials, o
 
 ### Antigravity (`statusLine` cache & manual `agy usage --json`)
 
-In source builds from `main` (and releases newer than 0.3.0), QuotaBar **never polls `agy` in the background**, following Antigravity's official guidance ([`antigravity-cli#2053`](https://github.com/google-antigravity/antigravity-cli/issues/2053)) and avoiding upstream concurrent-startup session resumption ([`antigravity-cli#1884`](https://github.com/google-antigravity/antigravity-cli/issues/1884)).
+QuotaBar **never polls `agy` in the background**, following Antigravity's official guidance ([`antigravity-cli#2053`](https://github.com/google-antigravity/antigravity-cli/issues/2053)) and avoiding upstream concurrent-startup session resumption ([`antigravity-cli#1884`](https://github.com/google-antigravity/antigravity-cli/issues/1884)).
 
 Instead, add QuotaBar's built-in silent ingest command to `~/.gemini/antigravity-cli/settings.json` so interactive `agy` sessions cache sanitized quota buckets locally (with `stack_with_default: true` to keep `agy`'s built-in status line):
 
@@ -121,9 +121,7 @@ The ingest command strips email, workspace, conversation, and transcript fields,
 
 If you want an on-demand reading without opening interactive `agy`, **Settings → Antigravity connection → Refresh Now (CLI)** manually runs `agy usage --json` (`agy` 1.5.22+) and updates the cache. Avoid clicking **Refresh Now (CLI)** while another interactive `agy` turn is actively running until `antigravity-cli#1884` is fixed upstream.
 
-> **Using the published 0.3.0 ZIP?** That release still reads snapshots from the external LaunchAgent collector—follow the [0.3.0 collector instructions](https://github.com/bestdonger/QuotaBar/blob/v0.3.0/README.md#personal-antigravity-snapshot) and keep the collector installed until you upgrade.
->
-> **After upgrading from 0.3.0**, launch the upgraded QuotaBar once first (so any custom `agy` path from the old LaunchAgent is migrated automatically), then remove the obsolete LaunchAgent collector (keeping `antigravity-quota.json` if you want to retain the last cached reading):
+> **Upgrading from 0.3.0?** Launch QuotaBar 0.4.0 once first (so any custom `agy` path from the old LaunchAgent is migrated automatically), then remove the obsolete LaunchAgent collector (keeping `antigravity-quota.json` if you want to retain the last cached reading):
 >
 > ```bash
 > launchctl bootout "gui/$(id -u)/local.quotabar.antigravity" 2>/dev/null || true

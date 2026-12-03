@@ -113,43 +113,46 @@ enum AntigravityChecks {
         model.showCodexCredits = false
 
         // Cached statusLine reading stays fresh for max(5 min, refreshMinutes + 30s).
+        guard let capturedAt = model.antigravity?.capturedAt else {
+            throw SelfChecks.CheckError.failed("expected loaded Antigravity statusLine reading")
+        }
         func antigravityMenuRow() -> String {
             model.statusRows(compact: false).first(where: { $0.provider == .antigravity })?.text ?? ""
         }
         model.refreshMinutes = 1
-        model.now = statusLineDate.addingTimeInterval(120)
+        model.now = capturedAt.addingTimeInterval(120)
         try check(!model.antigravityStale && !antigravityMenuRow().contains("Stale"),
                   "statusLine cache keeps 5-minute floor when refresh interval is 1 minute")
-        model.now = statusLineDate.addingTimeInterval(300)
+        model.now = capturedAt.addingTimeInterval(300)
         try check(!model.antigravityStale, "statusLine cache remains fresh at 5-minute boundary")
-        model.now = statusLineDate.addingTimeInterval(301)
+        model.now = capturedAt.addingTimeInterval(301)
         try check(model.antigravityStale && antigravityMenuRow().contains("Stale"),
                   "statusLine cache marks stale past 5-minute floor when refresh interval is 1 minute")
 
         model.refreshMinutes = 5
-        model.now = statusLineDate.addingTimeInterval(320)
+        model.now = capturedAt.addingTimeInterval(320)
         try check(!model.antigravityStale,
                   "statusLine cache honors 5m + 30s freshness window when refresh interval is 5 minutes")
-        model.now = statusLineDate.addingTimeInterval(331)
+        model.now = capturedAt.addingTimeInterval(331)
         try check(model.antigravityStale,
                   "statusLine cache marks stale past 5m + 30s when refresh interval is 5 minutes")
 
         model.refreshMinutes = 10
-        model.now = statusLineDate.addingTimeInterval(600)
+        model.now = capturedAt.addingTimeInterval(600)
         try check(!model.antigravityStale && !antigravityMenuRow().contains("Stale"),
                   "statusLine cache stays fresh within 10m + 30s when refresh interval is 10 minutes")
-        model.now = statusLineDate.addingTimeInterval(631)
+        model.now = capturedAt.addingTimeInterval(631)
         try check(model.antigravityStale,
                   "statusLine cache marks stale past 10m + 30s when refresh interval is 10 minutes")
 
         model.refreshMinutes = 15
-        model.now = statusLineDate.addingTimeInterval(600)
+        model.now = capturedAt.addingTimeInterval(600)
         try check(!model.antigravityStale && !antigravityMenuRow().contains("Stale"),
                   "statusLine cache stays fresh at 10 minutes when refresh interval is 15 minutes")
-        model.now = statusLineDate.addingTimeInterval(930)
+        model.now = capturedAt.addingTimeInterval(930)
         try check(!model.antigravityStale,
                   "statusLine cache remains fresh at 15m + 30s boundary")
-        model.now = statusLineDate.addingTimeInterval(931)
+        model.now = capturedAt.addingTimeInterval(931)
         try check(model.antigravityStale && antigravityMenuRow().contains("Stale"),
                   "aged statusLine cache marks stale past 15m + 30s when refresh interval is 15 minutes")
         model.refreshMinutes = 1

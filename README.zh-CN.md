@@ -41,11 +41,11 @@
 
 ## 官方安装包与更新
 
-**[下载 QuotaBar 0.3.0（Apple Silicon）](https://github.com/bestdonger/QuotaBar/releases/download/v0.3.0/QuotaBar-0.3.0-arm64.zip)** · 适用于 macOS 14 及以上 · [版本说明](docs/releases/0.3.0.md)
+**[下载 QuotaBar 0.4.0（Apple Silicon）](https://github.com/bestdonger/QuotaBar/releases/download/v0.4.0/QuotaBar-0.4.0-arm64.zip)** · 适用于 macOS 14 及以上 · [版本说明](docs/releases/0.4.0.md)
 
 - **首次安装或从源码版切换**：解压 ZIP，退出运行中的 QuotaBar，将 `QuotaBar.app` 移到 `~/Applications/` 并替换旧副本。原有偏好设置会保留。
-- **已安装官方 0.2.0**：打开 **Settings → Updates → Check for Updates…**，即可原地升级。
-- **要显示 Antigravity 一行**：上方已发布的 0.3.0 ZIP 仍使用[0.3.0 采集脚本说明](https://github.com/bestdonger/QuotaBar/blob/v0.3.0/README.zh-CN.md#antigravity-个人额度快照)；从 `main` 源码构建（及后续新版）改为纯本地读取交互式 `agy` `statusLine` 缓存，不再后台定时启动 CLI。只看 Codex 也可独立使用。
+- **已安装官方 0.2.0 / 0.3.0**：打开 **Settings → Updates → Check for Updates…**，即可原地升级。
+- **要显示 Antigravity 一行**：按下方[配置交互式 `agy` `statusLine` 缓存](#antigravitystatusline-缓存与手动-agy-usage---json)，纯本地同步、不后台定时启动 CLI。只看 Codex 也可独立使用。
 
 安装包使用 ad-hoc 签名，**没有 Apple Developer ID 签名或公证**。首次打开可能被 macOS 阻止。如果你信任该版本，尝试打开后，可在 **系统设置 → 隐私与安全性 → 仍要打开** 中允许运行（如果系统提供此选项）。更新签名不能替代首次安装的 Gatekeeper 检查，不要全局关闭 Gatekeeper。
 
@@ -103,7 +103,7 @@ QuotaBar 不发送模型生成请求、不抓取浏览器 Cookie、不复制凭�
 
 ### Antigravity（`statusLine` 缓存与手动 `agy usage --json`）
 
-在 `main` 源码构建（及高于 0.3.0 的新版本）中，QuotaBar **不再在后台定时启动 `agy` 轮询**——遵循 Antigravity 维护者建议（[`antigravity-cli#2053`](https://github.com/google-antigravity/antigravity-cli/issues/2053)），并彻底规避上游并发启动误恢复活跃会话的问题（[`antigravity-cli#1884`](https://github.com/google-antigravity/antigravity-cli/issues/1884)）。
+QuotaBar **不在后台定时启动 `agy` 轮询**——遵循 Antigravity 维护者建议（[`antigravity-cli#2053`](https://github.com/google-antigravity/antigravity-cli/issues/2053)），并彻底规避上游并发启动误恢复活跃会话的问题（[`antigravity-cli#1884`](https://github.com/google-antigravity/antigravity-cli/issues/1884)）。
 
 在 `~/.gemini/antigravity-cli/settings.json` 中配置 QuotaBar 内置的静默接收命令，即可由交互式 `agy` 本地同步额度缓存（`stack_with_default: true` 保留 `agy` 原生默认状态栏）：
 
@@ -121,9 +121,7 @@ QuotaBar 不发送模型生成请求、不抓取浏览器 Cookie、不复制凭�
 
 未打开交互式 `agy` 但想立即查一次时，可在 **Settings → Antigravity connection** 手动点击 **Refresh Now (CLI)** 执行 `agy usage --json`（需 `agy` 1.5.22+）并更新缓存。在上游修复 `antigravity-cli#1884` 前，请避免在另一个交互式 `agy` 正在生成/执行工具时点击手动 CLI 刷新。
 
-> **仍在使用上方已发布的 0.3.0 ZIP？** 0.3.0 仍通过外部 LaunchAgent 采集脚本读取快照，请参考 [0.3.0 采集脚本说明](https://github.com/bestdonger/QuotaBar/blob/v0.3.0/README.zh-CN.md#antigravity-个人额度快照)，升级前不要执行下面的清理命令。
->
-> **从 0.3.0 升级后**，请先启动一次新版 QuotaBar（自动迁移旧 LaunchAgent 中记录的自定义 `agy` 路径），再执行以下命令清理旧版 LaunchAgent 采集脚本（保留 `antigravity-quota.json` 可继续沿用缓存）：
+> **从 0.3.0 升级？** 请先启动一次 QuotaBar 0.4.0（自动迁移旧 LaunchAgent 中记录的自定义 `agy` 路径），再执行以下命令清理旧版 LaunchAgent 采集脚本（保留 `antigravity-quota.json` 可继续沿用缓存）：
 >
 > ```bash
 > launchctl bootout "gui/$(id -u)/local.quotabar.antigravity" 2>/dev/null || true
