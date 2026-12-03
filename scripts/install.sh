@@ -41,8 +41,21 @@ ditto "$SOURCE" "$WORK/new.app"
 codesign --verify --strict "$WORK/new.app"
 while read -r pid command; do
     if [ "$command" = "$DEST/Contents/MacOS/QuotaBar" ]; then
+        args="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+        if [ -z "$args" ]; then continue; fi
+        # Inspect flags only after the executable path so flag-like folder names never mask a GUI app.
+        case "$args" in
+            "$command") tail_args="" ;;
+            "$command "*) tail_args="${args#"$command"}" ;;
+            *) continue ;;
+        esac
+        case " $tail_args " in
+            *" --ingest-antigravity-statusline "*|*" --check "*|*" --check-antigravity "*|*" --self-test "*)
+                continue
+                ;;
+        esac
+        if ! kill -TERM "$pid" 2>/dev/null; then continue; fi
         RUNNING=1
-        kill -TERM "$pid" 2>/dev/null || true
         for attempt in {1..50}; do
             if ! kill -0 "$pid" 2>/dev/null; then break; fi
             sleep 0.1

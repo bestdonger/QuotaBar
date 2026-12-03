@@ -4,10 +4,12 @@ import Darwin
 public struct QuotaResult: Sendable {
     public let windows: [QuotaWindow]
     public let ordinaryUsageAllowed: Bool?
+    public let credits: CreditsSnapshot?
 
-    public init(windows: [QuotaWindow], ordinaryUsageAllowed: Bool? = nil) {
+    public init(windows: [QuotaWindow], ordinaryUsageAllowed: Bool? = nil, credits: CreditsSnapshot? = nil) {
         self.windows = windows
         self.ordinaryUsageAllowed = ordinaryUsageAllowed
+        self.credits = credits
     }
 }
 
@@ -95,7 +97,6 @@ public enum CodexClient {
         _ = try receive(id: 1)
         try send(["method": "initialized"])
         try send(["id": 2, "method": "account/rateLimits/read"])
-        let parsed = try QuotaWindow.parse(receive(id: 2))
-        return QuotaResult(windows: parsed.windows, ordinaryUsageAllowed: parsed.allowed)
+        return try QuotaWindow.parse(receive(id: 2))
     }
 }

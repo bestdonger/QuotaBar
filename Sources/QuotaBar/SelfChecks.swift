@@ -10,25 +10,41 @@ enum SelfChecks {
         guard let defaults = UserDefaults(suiteName: suite) else { throw CheckError.failed("preferences suite") }
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set("/usr/bin/true", forKey: "codexPath")
+        defaults.set("/usr/bin/true", forKey: "agyPath")
+        let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: cacheDir) }
         let source = SelfCheckQuotaSource()
-        let model = AppModel(defaults: defaults, fetchQuota: { try await source.fetch($0) })
+        let agySource = SelfCheckAntigravitySource()
+        let model = AppModel(defaults: defaults,
+                             cacheDirectory: cacheDir,
+                             fetchQuota: { try await source.fetch($0) },
+                             locateAgy: { $0 == "/usr/bin/true" ? $0 : nil },
+                             fetchAntigravity: { try await agySource.fetch($0) })
         defer { model.stop() }
         func check(_ condition: Bool, _ name: String) throws {
             guard condition else { throw CheckError.failed(name) }
             print("PASS " + name)
         }
         try check(model.refreshMinutes == 1, "default refresh is one minute")
-        try check(model.showQuota && model.showCountdown && model.selectedIDs == nil, "default display preferences")
+        try check(model.showQuota && model.showCountdown && !model.showCodexCredits && model.selectedIDs == nil,
+                  "default display preferences")
         model.showQuota = false
         model.showCountdown = false
+        model.showCodexCredits = true
         model.refreshMinutes = 10
         model.selectedIDs = []
-        let restored = AppModel(defaults: defaults, fetchQuota: { try await source.fetch($0) })
+        let restored = AppModel(defaults: defaults,
+                                cacheDirectory: cacheDir,
+                                fetchQuota: { try await source.fetch($0) },
+                                locateAgy: { $0 == "/usr/bin/true" ? $0 : nil },
+                                fetchAntigravity: { try await agySource.fetch($0) })
         defer { restored.stop() }
-        try check(!restored.showQuota && !restored.showCountdown && restored.refreshMinutes == 10 && restored.selectedIDs == [],
+        try check(!restored.showQuota && !restored.showCountdown && restored.showCodexCredits
+                  && restored.refreshMinutes == 10 && restored.selectedIDs == [],
                   "preferences survive model recreation")
         model.showQuota = true
         model.showCountdown = true
+        model.showCodexCredits = false
         model.selectedIDs = nil
         model.refreshMinutes = 1
         let now = Date()
@@ -52,9 +68,20 @@ enum SelfChecks {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         let fixtureRequests = await source.calls
-        try check(fixtureRequests > 0 && !model.refreshing && model.errorMessage == nil
-                  && model.windows.first?.remaining == 83,
-                  "self-test refresh uses only the injected fixture service")
+        let agyCallsAfterRefresh = await agySource.calls
+        try check(fixtureRequests > 0 && agyCallsAfterRefresh == 0 && !model.refreshing
+                  && model.errorMessage == nil && model.antigravityError == nil
+                  && model.windows.contains { $0.id == "codex:10080" && $0.remaining == 83 }
+                  && model.credits?.panelValue == "56,321 credits",
+                  "general refresh uses injected Codex fixture and never launches agy CLI")
+        // Seed Antigravity via explicit manual CLI refresh for QA fixture rendering.
+        model.refreshAntigravityManually()
+        for _ in 0..<200 {
+            if !model.antigravityRefreshing { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try check(await agySource.calls == 1 && model.antigravity?.windows.first?.percent == "89%",
+                  "manual Antigravity refresh updates reading and writes cache")
         let panelContent = NSHostingView(rootView: QuotaPanel(model: model, openSettings: {}))
         let settingsContent = NSHostingView(rootView: SettingsPanel(model: model))
         let panelSurface = GlassSurface.wrap(panelContent)
@@ -144,7 +171,38 @@ private actor SelfCheckQuotaSource {
     func fetch(_ executable: String) throws -> QuotaResult {
         precondition(executable == "/usr/bin/true")
         calls += 1
-        return QuotaResult(windows: [QuotaWindow(id: "codex:10080", label: "Weekly", remaining: 83,
-            resetAt: Date().addingTimeInterval(3 * 86400 + 6 * 3600), minutes: 10080)])
+        return QuotaResult(
+            windows: [
+                QuotaWindow(id: "codex:300", label: "5h", remaining: 0,
+                            resetAt: Date().addingTimeInterval(2 * 3600 + 15 * 60), minutes: 300),
+                QuotaWindow(id: "codex:10080", label: "Weekly", remaining: 83,
+                            resetAt: Date().addingTimeInterval(3 * 86400 + 6 * 3600), minutes: 10080)
+            ],
+            credits: CreditsSnapshot(hasCredits: true, unlimited: false, balance: "56321.4375705000")
+        )
+    }
+}
+
+private actor SelfCheckAntigravitySource {
+    private(set) var calls = 0
+
+    func fetch(_ executable: String) throws -> AntigravityReading {
+        precondition(executable == "/usr/bin/true")
+        calls += 1
+        let now = Date()
+        return AntigravityReading(capturedAt: now, groups: [
+            AntigravityReading.Group(name: "Gemini Models", buckets: [
+                AntigravityReading.Bucket(id: "gemini-weekly", name: "Weekly Limit Remaining", window: "weekly",
+                                          remainingFraction: 0.89, resetAt: now.addingTimeInterval(5 * 86400 + 15 * 3600)),
+                AntigravityReading.Bucket(id: "gemini-5h", name: "Five Hour Limit Remaining", window: "5h",
+                                          remainingFraction: 0.96, resetAt: now.addingTimeInterval(3 * 3600 + 26 * 60))
+            ]),
+            AntigravityReading.Group(name: "Claude and GPT models", buckets: [
+                AntigravityReading.Bucket(id: "3p-weekly", name: "Weekly Limit Remaining", window: "weekly",
+                                          remainingFraction: 0.36, resetAt: now.addingTimeInterval(5 * 86400 + 19 * 3600)),
+                AntigravityReading.Bucket(id: "3p-5h", name: "Five Hour Limit Remaining", window: "5h",
+                                          remainingFraction: 0.87, resetAt: now.addingTimeInterval(4 * 3600 + 59 * 60))
+            ])
+        ])
     }
 }

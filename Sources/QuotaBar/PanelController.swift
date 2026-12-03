@@ -58,7 +58,7 @@ final class PanelController: NSObject {
         }
         anchor = clickedPoint
         screenID = id(of: target)
-        model.readAntigravity()
+        model.readAntigravityCache()
         model.now = Date()
         let hosting = NSHostingController(rootView: QuotaPanel(model: model, openSettings: { [weak self] in
             self?.showSettings()

@@ -61,16 +61,33 @@ struct QuotaPanel: View {
         .accessibilityLabel("\(window.label), \(window.percent) remaining. \(resetDetail)")
     }
 
+    private func creditsRow(_ credits: CreditsSnapshot) -> some View {
+        HStack(spacing: 8) {
+            Text("Credits")
+            Spacer(minLength: 4)
+            Text(credits.panelValue)
+                .font(.system(size: 14, weight: .semibold).monospacedDigit())
+        }
+        .font(.system(size: 13))
+        .frame(minHeight: 22)
+        .help(credits.detailText)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Credits, \(credits.panelValue)")
+    }
+
     private var details: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 providerHeader(.codex, date: model.lastUpdated, stale: model.stale, updating: model.refreshing)
-                if model.windows.isEmpty {
+                if model.windows.isEmpty && model.credits?.isAvailable != true {
                     Text(model.refreshing ? "Reading subscription…" : "Quota unavailable")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 ForEach(model.windows) { window in
                     quotaRow(window, label: window.label, tint: .blue)
+                }
+                if let credits = model.credits, credits.isAvailable {
+                    creditsRow(credits)
                 }
                 if model.allowed == false {
                     Label("Subscription usage restricted", systemImage: "exclamationmark.shield")
@@ -84,7 +101,8 @@ struct QuotaPanel: View {
             }
             Divider()
             VStack(alignment: .leading, spacing: 10) {
-                providerHeader(.antigravity, date: model.antigravity?.capturedAt, stale: model.antigravityStale)
+                providerHeader(.antigravity, date: model.antigravity?.capturedAt, stale: model.antigravityStale,
+                               updating: model.antigravityRefreshing)
                 if let reading = model.antigravity {
                     ForEach(reading.groups, id: \.name) { group in
                         VStack(alignment: .leading, spacing: 1) {
@@ -95,7 +113,7 @@ struct QuotaPanel: View {
                                     quotaRow(window, label: label, tint: .indigo)
                                 } else {
                                     LabeledContent(bucket.name) {
-                                        if bucket.disabled == true { Text("Disabled") }
+                                        if bucket.disabled { Text("Disabled") }
                                         else if let amount = bucket.remainingAmount { Text("\(amount.formatted()) remaining") }
                                         else { Text("Unavailable") }
                                     }.font(.callout)
@@ -103,10 +121,15 @@ struct QuotaPanel: View {
                             }
                         }
                     }
+                } else if model.antigravityRefreshing {
+                    Text("Reading Antigravity…").font(.callout).foregroundStyle(.secondary)
+                } else if model.antigravityError != nil {
+                    Text("Quota unavailable").font(.callout).foregroundStyle(.secondary)
                 } else {
-                    Text("Waiting for the first reading.").font(.callout).foregroundStyle(.secondary)
+                    Text("No cached reading yet. Enable agy statusLine or refresh in Settings.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
-                if let error = model.antigravityFileError {
+                if let error = model.antigravityError {
                     Text(error).font(.caption).foregroundStyle(.orange)
                 }
             }
@@ -162,7 +185,8 @@ struct SettingsPanel: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Windows") {
-                if model.windows.isEmpty {
+                if model.windows.isEmpty && (model.antigravity?.windows.isEmpty ?? true)
+                    && model.credits?.isAvailable != true && !model.showCodexCredits {
                     Text("Available windows appear after a successful refresh.")
                         .foregroundStyle(.secondary)
                 }
@@ -171,6 +195,9 @@ struct SettingsPanel: View {
                         get: { model.settings.selects(window) },
                         set: { model.select(window, enabled: $0) }
                     ))
+                }
+                if model.credits?.isAvailable == true || model.showCodexCredits {
+                    Toggle("Codex Credits", isOn: $model.showCodexCredits)
                 }
                 ForEach(model.antigravity?.windows ?? []) { window in
                     Toggle(window.label, isOn: Binding(
@@ -205,10 +232,25 @@ struct SettingsPanel: View {
                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 HStack {
                     Button("Choose executable…") { model.chooseExecutable() }
-                    Button("Auto-detect") { model.codexPath = ""; model.refresh() }
-                    Button("Refresh Now") { model.refresh() }.disabled(model.refreshing)
+                    Button("Auto-detect") { model.codexPath = ""; model.refreshCodex() }
+                    Button("Refresh Now") { model.refreshCodex() }.disabled(model.refreshing)
                 }
                 Text("To sign in, run codex login in Terminal. QuotaBar does not copy credentials or modify Pi settings.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Antigravity connection") {
+                LabeledContent("Source", value: "Interactive agy statusLine cache")
+                Text(model.agyExecutable ?? "Antigravity CLI (agy) not found")
+                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                HStack {
+                    Button("Choose executable…") { model.chooseAgyExecutable() }
+                    Button("Auto-detect") { model.agyPath = "" }
+                    Button("Refresh Now (CLI)") { model.refreshAntigravityManually() }.disabled(model.antigravityRefreshing)
+                }
+                if let error = model.antigravityError {
+                    Text(error).font(.caption).foregroundStyle(.orange)
+                }
+                Text("Updates locally from interactive agy statusLine with no background CLI polling. Refresh Now (CLI) runs agy usage --json (agy 1.5.22+); avoid running it while another agy turn is active (antigravity-cli#1884).")
                     .font(.caption).foregroundStyle(.secondary)
             }
             UpdateSettings(updates: model.updates)

@@ -15,9 +15,9 @@
 
 ## 功能
 
-- **账号级订阅额度**：复用 Codex 已有登录态。
-- **可配置菜单栏**：独立开关剩余额度、重置倒计时，选择展示哪些额度窗口，也可只保留图标。
-- **可选 Antigravity 快照**：菜单栏分两行展示，上行是 Codex 图标和读数，下行是 Antigravity 图标和 Gemini 周额度。面板列出各模型组的额度窗口。
+- **账号级订阅额度与购买额度**：复用 Codex 已有登录态；账号有购买额度（Credits）时会在 Codex 面板自动展示，也可在设置中按需勾选显示到菜单栏。
+- **可配置菜单栏**：独立开关剩余额度、重置倒计时、Codex Credits，选择展示哪些额度窗口，也可只保留图标。
+- **交互式 Antigravity `statusLine` 缓存**：监听交互式 `agy` 状态栏传入的本地额度数据并缓存，零后台 CLI 轮询、零额外后端请求；菜单栏第二行展示 Antigravity 图标和 Gemini 周额度，面板列出各模型组。设置页另保留按需手动刷新（`agy usage --json`）。
 - **默认展示 Weekly**，其他窗口以服务端实际返回为准。
 - **自动刷新**：可选 1、5、10、15 分钟，默认 1 分钟，也支持手动刷新。
 - **原生液态玻璃**：macOS 26+ 使用 Liquid Glass，设置窗口的标题栏与内容区共用一整块玻璃背景；较早的受支持系统使用系统材质。
@@ -45,7 +45,7 @@
 
 - **首次安装或从源码版切换**：解压 ZIP，退出运行中的 QuotaBar，将 `QuotaBar.app` 移到 `~/Applications/` 并替换旧副本。原有偏好设置会保留。
 - **已安装官方 0.2.0**：打开 **Settings → Updates → Check for Updates…**，即可原地升级。
-- **要显示 Antigravity 一行**：首次使用时[安装个人快照采集脚本](#antigravity-个人额度快照)。只看 Codex 可以跳过这一步。
+- **要显示 Antigravity 一行**：上方已发布的 0.3.0 ZIP 仍使用[0.3.0 采集脚本说明](https://github.com/bestdonger/QuotaBar/blob/v0.3.0/README.zh-CN.md#antigravity-个人额度快照)；从 `main` 源码构建（及后续新版）改为纯本地读取交互式 `agy` `statusLine` 缓存，不再后台定时启动 CLI。只看 Codex 也可独立使用。
 
 安装包使用 ad-hoc 签名，**没有 Apple Developer ID 签名或公证**。首次打开可能被 macOS 阻止。如果你信任该版本，尝试打开后，可在 **系统设置 → 隐私与安全性 → 仍要打开** 中允许运行（如果系统提供此选项）。更新签名不能替代首次安装的 Gatekeeper 检查，不要全局关闭 Gatekeeper。
 
@@ -84,10 +84,10 @@ bash scripts/build.sh
 点击菜单栏图标或额度文字打开面板，在 **Settings…** 中可以：
 
 - 开关 **Remaining quota**（剩余额度）和 **Reset countdown**（重置倒计时）。
-- 选择展示哪些可用额度窗口。
+- 选择展示哪些可用额度窗口，并可按需勾选将 **Codex Credits** 显示到菜单栏。
 - 修改刷新间隔。
 - 启用 **Launch at Login**（开机启动）。
-- 自动检测失败时，手动选择 Codex 可执行文件。
+- 自动检测失败时，手动选择 Codex 或 Antigravity（`agy`）可执行文件。
 
 关闭两个指标，或取消选择全部窗口，都会保留菜单栏图标。设置窗口跟随面板所在屏幕。按 **Escape** 或点击面板外部可关闭面板。
 
@@ -101,17 +101,36 @@ bash scripts/build.sh
 
 QuotaBar 不发送模型生成请求、不抓取浏览器 Cookie、不复制凭据，也不修改 Codex/Pi 配置。认证及凭据刷新由 Codex 自己处理。Codex 额度快照仅保存在内存中。
 
-### Antigravity 个人额度快照
+### Antigravity（`statusLine` 缓存与手动 `agy usage --json`）
 
-先登录 Antigravity CLI（`agy` 1.1.11+），并确认本机有 Python 3.8+。如果安装的是官方 App，请下载并解压 [0.3.0 源码包](https://github.com/bestdonger/QuotaBar/archive/refs/tags/v0.3.0.zip)，进入 `QuotaBar-0.3.0` 目录运行下面的命令，无需编译 App。已有源码仓库也可直接在仓库根目录运行。
+在 `main` 源码构建（及高于 0.3.0 的新版本）中，QuotaBar **不再在后台定时启动 `agy` 轮询**——遵循 Antigravity 维护者建议（[`antigravity-cli#2053`](https://github.com/google-antigravity/antigravity-cli/issues/2053)），并彻底规避上游并发启动误恢复活跃会话的问题（[`antigravity-cli#1884`](https://github.com/google-antigravity/antigravity-cli/issues/1884)）。
 
-```bash
-python3 scripts/install-antigravity-collector.py
+在 `~/.gemini/antigravity-cli/settings.json` 中配置 QuotaBar 内置的静默接收命令，即可由交互式 `agy` 本地同步额度缓存（`stack_with_default: true` 保留 `agy` 原生默认状态栏）：
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "'/Users/<你的用户名>/Applications/QuotaBar.app/Contents/MacOS/QuotaBar' --ingest-antigravity-statusline >/dev/null 2>&1 || :",
+    "stack_with_default": true
+  }
+}
 ```
 
-采集脚本更新后，再运行一次安装器即可。安装器会把个人采集脚本复制到 Application Support，并注册当前用户的 LaunchAgent。QuotaBar 运行时，脚本按 **Settings → Refresh interval** 的设置查询，可选 1、5、10 或 15 分钟。查询失败会独立退避，保留上次成功的读数。启动或唤醒时会检查快照是否到期。
+接收命令会剥离邮箱、工作目录、会话 ID 与 transcript 路径，仅在会话上报新值或额度变化时写入（跨会话同值 30 秒节流，同一会话反复触发状态行但额度未变时不会伪造刷新时间掩盖过期），并以仅当前用户可读（`0600`）原子写入 `~/Library/Application Support/QuotaBar/antigravity-quota.json`。QuotaBar 监听该文件变化，重启后直接恢复上次缓存，超过 5 分钟或重置时间已到自动标记 `Stale`。
 
-快照位于 `~/Library/Application Support/QuotaBar/antigravity-quota.json`，包含采集时间和各模型组的额度窗口。启动 App、文件更新或打开面板时，QuotaBar 会读取快照。点击 **Refresh Now** 会联网更新 Codex 额度，Antigravity 一栏只重读本地快照。菜单栏默认增加 Gemini 周额度，其他窗口可在设置中勾选。运行 `python3 scripts/install-antigravity-collector.py --uninstall` 可停止采集，删除快照可清除最后一次读数。
+未打开交互式 `agy` 但想立即查一次时，可在 **Settings → Antigravity connection** 手动点击 **Refresh Now (CLI)** 执行 `agy usage --json`（需 `agy` 1.5.22+）并更新缓存。在上游修复 `antigravity-cli#1884` 前，请避免在另一个交互式 `agy` 正在生成/执行工具时点击手动 CLI 刷新。
+
+> **仍在使用上方已发布的 0.3.0 ZIP？** 0.3.0 仍通过外部 LaunchAgent 采集脚本读取快照，请参考 [0.3.0 采集脚本说明](https://github.com/bestdonger/QuotaBar/blob/v0.3.0/README.zh-CN.md#antigravity-个人额度快照)，升级前不要执行下面的清理命令。
+>
+> **从 0.3.0 升级后**，请先启动一次新版 QuotaBar（自动迁移旧 LaunchAgent 中记录的自定义 `agy` 路径），再执行以下命令清理旧版 LaunchAgent 采集脚本（保留 `antigravity-quota.json` 可继续沿用缓存）：
+>
+> ```bash
+> launchctl bootout "gui/$(id -u)/local.quotabar.antigravity" 2>/dev/null || true
+> rm -f "$HOME/Library/LaunchAgents/local.quotabar.antigravity.plist" \
+>       "$HOME/Library/Application Support/QuotaBar/antigravity_collector.py" \
+>       "$HOME/Library/Application Support/QuotaBar/collector-session.json"
+> ```
 
 ### 不展示的内容
 
@@ -136,6 +155,7 @@ python3 scripts/install-antigravity-collector.py
 
 ```bash
 ~/Applications/QuotaBar.app/Contents/MacOS/QuotaBar --check
+~/Applications/QuotaBar.app/Contents/MacOS/QuotaBar --check-antigravity
 ```
 
 该命令会查询真实额度，输出中不含凭据或账号标识，但仍属于个人用量数据，不要随意公开。
@@ -170,7 +190,7 @@ swift run --build-system native QuotaBar --self-test --render-fixtures "$PWD/dis
 
 ## 卸载
 
-如果启用了 Antigravity 采集，请先在源码目录运行 `python3 scripts/install-antigravity-collector.py --uninstall`。关闭 **Launch at Login**，退出 QuotaBar，将 `~/Applications/QuotaBar.app` 移到废纸篓。
+关闭 **Launch at Login**，退出 QuotaBar，将 `~/Applications/QuotaBar.app` 移到废纸篓。如曾安装过 0.3.0 的 Antigravity LaunchAgent 采集脚本，可按上方清理命令一并移除。
 
 如需同时删除保存的展示设置：
 

@@ -6,11 +6,118 @@ public struct RateWindow: Decodable, Sendable {
     public let resetsAt: Double?
 }
 
+public struct CreditsSnapshot: Decodable, Equatable, Sendable {
+    public let hasCredits: Bool
+    public let unlimited: Bool
+    public let balance: String?
+
+    public init(hasCredits: Bool, unlimited: Bool, balance: String? = nil) {
+        self.hasCredits = hasCredits
+        self.unlimited = unlimited
+        self.balance = balance
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case hasCredits, unlimited, balance
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        hasCredits = try container.decode(Bool.self, forKey: .hasCredits)
+        unlimited = try container.decode(Bool.self, forKey: .unlimited)
+        if let text = try? container.decodeIfPresent(String.self, forKey: .balance) {
+            balance = text
+        } else if let number = try? container.decodeIfPresent(Double.self, forKey: .balance), number.isFinite {
+            balance = String(number)
+        } else {
+            balance = nil
+        }
+    }
+
+    public var isAvailable: Bool { unlimited || hasCredits }
+
+    public var numericBalance: Double? {
+        guard let raw = balance?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
+              !raw.lowercased().hasPrefix("0x"),
+              let value = Double(raw), value.isFinite, value >= 0, value <= 1e15 else {
+            return nil
+        }
+        return value
+    }
+
+    private static func formatNumber(_ value: Double, maxFractionDigits: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.numberStyle = .decimal
+        formatter.groupingSeparator = ","
+        formatter.usesGroupingSeparator = true
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = maxFractionDigits
+        return formatter.string(from: NSNumber(value: value)) ?? "\(Int(value.rounded()))"
+    }
+
+    public var panelValue: String {
+        if unlimited { return "Unlimited" }
+        guard hasCredits else { return "Unavailable" }
+        guard let value = numericBalance else { return "Available" }
+        if value == 0 { return "0 credits" }
+        if value < 0.5 { return "<1 credit" }
+        let rounded = value.rounded()
+        let formatted = Self.formatNumber(rounded, maxFractionDigits: 0)
+        return rounded == 1 ? "1 credit" : "\(formatted) credits"
+    }
+
+    public var menuValue: String {
+        if unlimited { return "Unlimited" }
+        guard hasCredits else { return "Unavailable" }
+        guard let value = numericBalance else { return "Available" }
+        if value == 0 { return "0" }
+        if value < 0.5 { return "<1" }
+        return Self.formatNumber(value.rounded(), maxFractionDigits: 0)
+    }
+
+    public var compactMenuValue: String {
+        if unlimited { return "Unlimited" }
+        guard hasCredits else { return "Unavailable" }
+        guard let value = numericBalance else { return "Credits" }
+        if value == 0 { return "0 cr" }
+        if value < 0.5 { return "<1 cr" }
+        return "\(Self.formatNumber(value.rounded(), maxFractionDigits: 0)) cr"
+    }
+
+    public var detailText: String {
+        if unlimited { return "Unlimited purchased credits" }
+        guard hasCredits else { return "No purchased credits" }
+        guard let value = numericBalance else { return "Purchased credits available" }
+        if value == 0 { return "Purchased credits balance: 0 credits" }
+        if value < 0.01 { return "Purchased credits balance: <0.01 credits" }
+        let isWhole = abs(value - value.rounded()) < 0.005
+        let formatted = Self.formatNumber(isWhole ? value.rounded() : value, maxFractionDigits: isWhole ? 0 : 2)
+        let unit = (isWhole && value.rounded() == 1) ? "credit" : "credits"
+        return "Purchased credits balance: \(formatted) \(unit)"
+    }
+}
+
 public struct RateSnapshot: Decodable, Sendable {
     public let limitId: String?
     public let limitName: String?
     public let primary: RateWindow?
     public let secondary: RateWindow?
+    public let credits: CreditsSnapshot?
+
+    private enum CodingKeys: String, CodingKey {
+        case limitId, limitName, primary, secondary, credits
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        limitId = try container.decodeIfPresent(String.self, forKey: .limitId)
+        limitName = try container.decodeIfPresent(String.self, forKey: .limitName)
+        primary = try container.decodeIfPresent(RateWindow.self, forKey: .primary)
+        secondary = try container.decodeIfPresent(RateWindow.self, forKey: .secondary)
+        // Decode credits independently so an unexpected credits payload never hides valid subscription windows.
+        credits = try? container.decodeIfPresent(CreditsSnapshot.self, forKey: .credits)
+    }
 }
 
 public struct RateResponse: Decodable, Sendable {
@@ -34,7 +141,7 @@ public struct QuotaWindow: Identifiable, Equatable, Sendable {
 
     public var percent: String { "\(Int(remaining.rounded()))%" }
 
-    public static func parse(_ data: Data) throws -> (windows: [QuotaWindow], allowed: Bool?) {
+    public static func parse(_ data: Data) throws -> QuotaResult {
         let response = try JSONDecoder().decode(RateResponse.self, from: data)
         var snapshots: [(String, RateSnapshot)] = []
         if let mapped = response.rateLimitsByLimitId, !mapped.isEmpty {
@@ -69,7 +176,8 @@ public struct QuotaWindow: Identifiable, Equatable, Sendable {
                 ))
             }
         }
-        guard !windows.isEmpty else { throw QuotaError.noWindows }
+        let credits = extractCredits(from: response, sortedSnapshots: snapshots)
+        guard !windows.isEmpty || credits != nil else { throw QuotaError.noWindows }
         // Preserve unusual duplicate-duration windows without colliding SwiftUI identities.
         var seen = Set<String>()
         windows = windows.enumerated().map { index, w in
@@ -79,7 +187,19 @@ public struct QuotaWindow: Identifiable, Equatable, Sendable {
             }
             return w
         }
-        return (windows, response.ordinaryUsageAllowed)
+        return QuotaResult(windows: windows, ordinaryUsageAllowed: response.ordinaryUsageAllowed, credits: credits)
+    }
+
+    private static func extractCredits(from response: RateResponse,
+                                       sortedSnapshots: [(String, RateSnapshot)]) -> CreditsSnapshot? {
+        if let codex = response.rateLimitsByLimitId?["codex"]?.credits {
+            return codex
+        }
+        if let primary = response.rateLimits?.credits {
+            return primary
+        }
+        let others = sortedSnapshots.compactMap { $0.1.credits }
+        return others.first(where: \.isAvailable) ?? others.first
     }
 }
 
@@ -104,8 +224,11 @@ public struct DisplaySettings: Equatable, Sendable {
     public var showCountdown: Bool
     /// nil means the default: weekly windows only. Empty means no selected windows.
     public var selectedIDs: Set<String>?
-    public init(showQuota: Bool = true, showCountdown: Bool = true, selectedIDs: Set<String>? = nil) {
-        self.showQuota = showQuota; self.showCountdown = showCountdown; self.selectedIDs = selectedIDs
+    public var showCredits: Bool
+    public init(showQuota: Bool = true, showCountdown: Bool = true,
+                selectedIDs: Set<String>? = nil, showCredits: Bool = false) {
+        self.showQuota = showQuota; self.showCountdown = showCountdown
+        self.selectedIDs = selectedIDs; self.showCredits = showCredits
     }
     public func selects(_ window: QuotaWindow) -> Bool {
         selectedIDs?.contains(window.id) ?? window.isWeekly
@@ -113,10 +236,14 @@ public struct DisplaySettings: Equatable, Sendable {
 }
 
 public enum QuotaDisplay {
+    public static let maxCountdownSeconds: TimeInterval = 10 * 366 * 86_400
+
     public static func countdown(to reset: Date?, now: Date) -> String {
         guard let reset else { return "Reset unknown" }
         let seconds = reset.timeIntervalSince(now)
+        guard seconds.isFinite else { return "Reset unknown" }
         guard seconds > 0 else { return "Reset pending" }
+        guard seconds <= maxCountdownSeconds else { return "Reset unknown" }
         let total = Int(ceil(seconds / 60))
         let days = total / 1440, hours = total % 1440 / 60, minutes = total % 60
         if days > 0 { return "\(days)d \(hours)h" }
@@ -126,23 +253,39 @@ public enum QuotaDisplay {
 
     public static func title(windows: [QuotaWindow], settings: DisplaySettings, now: Date,
                              stale: Bool, hasLoaded: Bool, loading: Bool, blocked: Bool = false,
-                             compactSingleWindow: Bool = false) -> String {
+                             compactSingleWindow: Bool = false, credits: CreditsSnapshot? = nil) -> String {
         guard settings.showQuota || settings.showCountdown else { return "" }
-        if settings.selectedIDs?.isEmpty == true { return "" }
+        let wantsCredits = settings.showCredits && settings.showQuota
+        let wantsWindows = settings.selectedIDs?.isEmpty != true
+        if !wantsWindows && !wantsCredits { return "" }
         guard hasLoaded else { return loading ? "Loading…" : "Unavailable" }
-        let suffix = (blocked ? " · Restricted" : "") + (stale ? " · Stale" : "")
-        let selected = windows.filter(settings.selects)
-        guard !selected.isEmpty else {
+        let selected = wantsWindows ? windows.filter(settings.selects) : []
+        let activeCredits = (wantsCredits && credits?.isAvailable == true) ? credits : nil
+        // ordinaryUsageAllowed applies to included subscription windows, not to an available credits-only display.
+        let showBlocked = blocked && (!selected.isEmpty || activeCredits == nil)
+        let suffix = (showBlocked ? " · Restricted" : "") + (stale ? " · Stale" : "")
+        guard !selected.isEmpty || activeCredits != nil else {
+            if !wantsWindows && wantsCredits {
+                return "Credits: Unavailable" + suffix
+            }
             return (settings.selectedIDs == nil ? "Weekly: Unavailable" : "Selected window unavailable") + suffix
         }
-        let title = selected.map { w in
+        let totalItems = selected.count + (activeCredits == nil ? 0 : 1)
+        var entries = selected.map { w in
             var pieces: [String] = []
             if settings.showQuota { pieces.append(w.percent) }
             if settings.showCountdown { pieces.append(countdown(to: w.resetAt, now: now)) }
             let values = pieces.joined(separator: " · ")
-            return compactSingleWindow && selected.count == 1 ? values : "\(w.label): \(values)"
-        }.joined(separator: " | ")
-        return title + suffix
+            return compactSingleWindow && totalItems == 1 ? values : "\(w.label): \(values)"
+        }
+        if let activeCredits {
+            if totalItems == 1 {
+                entries.append(compactSingleWindow ? activeCredits.compactMenuValue : "Credits: \(activeCredits.panelValue)")
+            } else {
+                entries.append("Credits: \(activeCredits.menuValue)")
+            }
+        }
+        return entries.joined(separator: " | ") + suffix
     }
 
     public static func retryDelay(minutes: Int, failures: Int) -> TimeInterval {

@@ -21,7 +21,8 @@ private actor QuotaServiceStub {
 enum RefreshChecks {
     private static func result(_ remaining: Double) -> QuotaResult {
         QuotaResult(windows: [QuotaWindow(id: "codex:10080", label: "Weekly", remaining: remaining,
-                                        resetAt: Date().addingTimeInterval(86400), minutes: 10080)])
+                                        resetAt: Date().addingTimeInterval(86400), minutes: 10080)],
+                    credits: CreditsSnapshot(hasCredits: true, unlimited: false, balance: "1200"))
     }
     private static func wait(_ condition: @escaping @MainActor () async -> Bool) async throws {
         for _ in 0..<200 {
@@ -40,21 +41,27 @@ enum RefreshChecks {
         defaults.set("/usr/bin/true", forKey: "codexPath")
         defer { defaults.removePersistentDomain(forName: suite) }
         let service = QuotaServiceStub()
-        let model = AppModel(defaults: defaults, fetchQuota: { try await service.fetch($0) })
+        let model = AppModel(defaults: defaults,
+                             fetchQuota: { try await service.fetch($0) },
+                             locateAgy: { _ in nil })
         defer { model.stop() }
         model.windows = result(90).windows
+        model.credits = result(90).credits
         model.lastUpdated = Date()
         model.refresh()
         try await wait { await service.count() == 1 }
         model.codexPath = "/usr/bin/false"
-        try check(model.windows.isEmpty && model.lastUpdated == nil, "source change immediately clears old snapshot")
+        try check(model.windows.isEmpty && model.credits == nil && model.lastUpdated == nil,
+                  "source change immediately clears old snapshot and credits")
         await service.complete(1, .success(result(10)))
         try await wait { await service.count() == 2 }
-        try check(model.windows.isEmpty && model.lastUpdated == nil, "late source result is discarded and replacement queued")
+        try check(model.windows.isEmpty && model.credits == nil && model.lastUpdated == nil,
+                  "late source result is discarded and replacement queued")
         await service.complete(2, .success(result(77)))
         try await wait { !model.refreshing }
         let paths = await service.paths()
-        try check(model.windows.first?.remaining == 77 && paths == ["/usr/bin/true", "/usr/bin/false"],
+        try check(model.windows.first?.remaining == 77 && model.credits?.panelValue == "1,200 credits"
+                  && paths == ["/usr/bin/true", "/usr/bin/false"],
                   "only replacement source publishes fresh quota")
         try check(model.scheduledRefreshDate == model.nextRefresh
                   && abs(model.nextRefresh.timeIntervalSince(model.lastUpdated!) - 60) < 1,
@@ -63,7 +70,9 @@ enum RefreshChecks {
 
         for lateSuccess in [false, true] {
             let wakeService = QuotaServiceStub()
-            let waking = AppModel(defaults: defaults, fetchQuota: { try await wakeService.fetch($0) })
+            let waking = AppModel(defaults: defaults,
+                                  fetchQuota: { try await wakeService.fetch($0) },
+                                  locateAgy: { _ in nil })
             defer { waking.stop() }
             waking.windows = result(88).windows
             let previous = Date()
