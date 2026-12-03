@@ -117,7 +117,7 @@ QuotaBar 不发送模型生成请求、不抓取浏览器 Cookie、不复制凭�
 }
 ```
 
-接收命令会剥离邮箱、工作目录、会话 ID 与 transcript 路径，仅在会话上报新值或额度变化时写入（跨会话同值 30 秒节流，同一会话反复触发状态行但额度未变时不会伪造刷新时间掩盖过期），并以仅当前用户可读（`0600`）原子写入 `~/Library/Application Support/QuotaBar/antigravity-quota.json`。QuotaBar 监听该文件变化，重启后直接恢复上次缓存，超过 5 分钟或重置时间已到自动标记 `Stale`。
+接收命令会剥离邮箱、工作目录、会话 ID 与 transcript 路径，仅在会话上报新值或额度变化时写入（跨会话同值 30 秒节流，同一会话反复触发状态行但额度未变时不会伪造刷新时间掩盖过期），并以仅当前用户可读（`0600`）原子写入 `~/Library/Application Support/QuotaBar/antigravity-quota.json`。QuotaBar 监听该文件变化，重启后直接恢复上次缓存，超过保鲜时长（`max(5 分钟, 刷新间隔 + 30 秒)`）或重置时间已到自动标记 `Stale`。
 
 未打开交互式 `agy` 但想立即查一次时，可在 **Settings → Antigravity connection** 手动点击 **Refresh Now (CLI)** 执行 `agy usage --json`（需 `agy` 1.5.22+）并更新缓存。在上游修复 `antigravity-cli#1884` 前，请避免在另一个交互式 `agy` 正在生成/执行工具时点击手动 CLI 刷新。
 

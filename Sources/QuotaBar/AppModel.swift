@@ -170,10 +170,18 @@ final class AppModel: ObservableObject {
                         selectedIDs: selectedIDs, showCredits: showCodexCredits)
     }
 
+    private var refreshStaleSeconds: TimeInterval {
+        Double(refreshMinutes) * 60 + 30
+    }
+
+    private var antigravityStaleSeconds: TimeInterval {
+        max(300, refreshStaleSeconds)
+    }
+
     private var codexRefreshStale: Bool {
         guard let lastUpdated else { return false }
         return needsFreshReading || errorMessage != nil
-            || now.timeIntervalSince(lastUpdated) > Double(refreshMinutes) * 60 + 30
+            || now.timeIntervalSince(lastUpdated) > refreshStaleSeconds
     }
 
     var stale: Bool {
@@ -183,8 +191,9 @@ final class AppModel: ObservableObject {
 
     private var antigravityBaseStale: Bool {
         guard let antigravity else { return false }
-        // Cached statusLine readings use an independent 5-minute freshness window;
-        // future-dated captures (e.g. after a backward clock jump) are also treated as stale.
+        // Cached statusLine readings stay fresh for at least 5 minutes and expand with longer
+        // refresh intervals (refreshMinutes * 60 + 30s); future-dated captures (e.g. after a
+        // backward clock jump) are also treated as stale.
         // A manual CLI error only marks readings stale if they predate the failed request.
         let age = now.timeIntervalSince(antigravity.capturedAt)
         let errorMakesStale: Bool
@@ -196,7 +205,7 @@ final class AppModel: ObservableObject {
             errorMakesStale = true
         }
         return errorMakesStale
-            || age > 300
+            || age > antigravityStaleSeconds
             || age < -AntigravityCache.maxFutureSkewSeconds
     }
 

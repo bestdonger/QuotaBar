@@ -117,7 +117,7 @@ Instead, add QuotaBar's built-in silent ingest command to `~/.gemini/antigravity
 }
 ```
 
-The ingest command strips email, workspace, conversation, and transcript fields, writes only when a session reports a new or changed quota balance (throttling identical cross-session writes within 30s so repeated idle callbacks never hide staleness), and saves only quota buckets to `~/Library/Application Support/QuotaBar/antigravity-quota.json` (`0600`). QuotaBar watches that file, restores the last cached reading across restarts, and marks it `Stale` once older than 5 minutes or past a reset time.
+The ingest command strips email, workspace, conversation, and transcript fields, writes only when a session reports a new or changed quota balance (throttling identical cross-session writes within 30s so repeated idle callbacks never hide staleness), and saves only quota buckets to `~/Library/Application Support/QuotaBar/antigravity-quota.json` (`0600`). QuotaBar watches that file, restores the last cached reading across restarts, and marks it `Stale` once older than `max(5 minutes, Refresh interval + 30s)` or past a reset time.
 
 If you want an on-demand reading without opening interactive `agy`, **Settings → Antigravity connection → Refresh Now (CLI)** manually runs `agy usage --json` (`agy` 1.5.22+) and updates the cache. Avoid clicking **Refresh Now (CLI)** while another interactive `agy` turn is actively running until `antigravity-cli#1884` is fixed upstream.
 

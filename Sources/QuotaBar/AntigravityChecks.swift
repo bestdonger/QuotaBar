@@ -112,13 +112,46 @@ enum AntigravityChecks {
         model.selectedIDs = ["codex:10080"]
         model.showCodexCredits = false
 
-        // Cached statusLine reading stays fresh for 5 minutes and marks stale independently of Codex refreshMinutes.
+        // Cached statusLine reading stays fresh for max(5 min, refreshMinutes + 30s).
+        func antigravityMenuRow() -> String {
+            model.statusRows(compact: false).first(where: { $0.provider == .antigravity })?.text ?? ""
+        }
+        model.refreshMinutes = 1
         model.now = statusLineDate.addingTimeInterval(120)
-        try check(!model.antigravityStale, "statusLine cache remains fresh within 5-minute window")
+        try check(!model.antigravityStale && !antigravityMenuRow().contains("Stale"),
+                  "statusLine cache keeps 5-minute floor when refresh interval is 1 minute")
+        model.now = statusLineDate.addingTimeInterval(300)
+        try check(!model.antigravityStale, "statusLine cache remains fresh at 5-minute boundary")
+        model.now = statusLineDate.addingTimeInterval(301)
+        try check(model.antigravityStale && antigravityMenuRow().contains("Stale"),
+                  "statusLine cache marks stale past 5-minute floor when refresh interval is 1 minute")
+
+        model.refreshMinutes = 5
+        model.now = statusLineDate.addingTimeInterval(320)
+        try check(!model.antigravityStale,
+                  "statusLine cache honors 5m + 30s freshness window when refresh interval is 5 minutes")
+        model.now = statusLineDate.addingTimeInterval(331)
+        try check(model.antigravityStale,
+                  "statusLine cache marks stale past 5m + 30s when refresh interval is 5 minutes")
+
+        model.refreshMinutes = 10
         model.now = statusLineDate.addingTimeInterval(600)
+        try check(!model.antigravityStale && !antigravityMenuRow().contains("Stale"),
+                  "statusLine cache stays fresh within 10m + 30s when refresh interval is 10 minutes")
+        model.now = statusLineDate.addingTimeInterval(631)
+        try check(model.antigravityStale,
+                  "statusLine cache marks stale past 10m + 30s when refresh interval is 10 minutes")
+
         model.refreshMinutes = 15
-        try check(model.antigravityStale && model.title.contains("Stale"),
-                  "aged statusLine cache stays stale even when Codex refresh interval is 15 minutes")
+        model.now = statusLineDate.addingTimeInterval(600)
+        try check(!model.antigravityStale && !antigravityMenuRow().contains("Stale"),
+                  "statusLine cache stays fresh at 10 minutes when refresh interval is 15 minutes")
+        model.now = statusLineDate.addingTimeInterval(930)
+        try check(!model.antigravityStale,
+                  "statusLine cache remains fresh at 15m + 30s boundary")
+        model.now = statusLineDate.addingTimeInterval(931)
+        try check(model.antigravityStale && antigravityMenuRow().contains("Stale"),
+                  "aged statusLine cache marks stale past 15m + 30s when refresh interval is 15 minutes")
         model.refreshMinutes = 1
 
         // Independent deselection and icon-only mode.
